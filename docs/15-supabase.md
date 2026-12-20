@@ -2,7 +2,7 @@
 
 Supabase gives an MVP a Postgres database, auth, storage and an auto-generated API in an afternoon. The same thing that makes it fast makes it dangerous: **the browser talks to your database directly.** Every table is one missing policy away from being public. This chapter is the hardening I apply to every Supabase project, with the incidents that taught each rule.
 
-Example and tests: [`examples/supabase`](../examples/supabase) (a migration plus 19 pgTAP assertions, run in CI against a real local Supabase Postgres).
+Example and tests: [`examples/supabase`](../examples/supabase) (a migration plus 21 pgTAP assertions, run in CI against a real local Supabase Postgres).
 
 ## The threat model in one paragraph
 
