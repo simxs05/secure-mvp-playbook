@@ -87,5 +87,3 @@ flowchart LR
 **Simon Kostorrizos**, RevOps & IT, Athens. I build and run the systems behind go-to-market teams: outbound infrastructure, CRM, automation, internal tools and AI workflows, with security as a default rather than a phase.
 
 [LinkedIn](https://www.linkedin.com/in/simon-kostorrizos) · [elestrium.com](https://elestrium.com)
-
-Issues and pull requests are welcome.
