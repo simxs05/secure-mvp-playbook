@@ -47,4 +47,4 @@ Managed databases increasingly offer time-travel or point-in-time recovery for t
 
 ---
 
-[← Data, privacy and GDPR](10-privacy-and-gdpr.md) · [Contents](../README.md#contents) · [Shipping changes safely →](12-shipping-safely.md)
+[← Privacy by design: GDPR in your code and data](10-privacy-and-gdpr.md) · [Contents](../README.md#contents) · [Shipping changes safely →](12-shipping-safely.md)

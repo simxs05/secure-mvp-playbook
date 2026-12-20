@@ -82,7 +82,7 @@ flowchart LR
 | 07 | [Forms and abuse](docs/07-forms-and-abuse.md) |
 | 08 | [Webhooks and integrations](docs/08-webhooks.md) |
 | 09 | [AI features](docs/09-ai-features.md) |
-| 10 | [Data, privacy and GDPR](docs/10-privacy-and-gdpr.md) |
+| 10 | [Privacy by design: GDPR in your code and data](docs/10-privacy-and-gdpr.md) |
 | 11 | [Backups and recovery](docs/11-backups.md) |
 | 12 | [Shipping changes safely](docs/12-shipping-safely.md) |
 | 13 | [Monitoring and incidents](docs/13-monitoring-and-incidents.md) |

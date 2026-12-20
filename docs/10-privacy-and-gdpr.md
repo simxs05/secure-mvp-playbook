@@ -1,6 +1,8 @@
-# 10 · Data, privacy and GDPR
+# 10 · Privacy by design: GDPR in your code and data
 
 Practical engineering notes for products serving people in the EU. Not legal advice; have a lawyer review the final policy.
+
+This chapter is about what your **system** does with personal data. For writing the privacy policy and terms pages users read, see [chapter 17](17-privacy-policy-and-terms.md).
 
 ## What goes wrong
 

@@ -50,4 +50,4 @@ Only send what the task needs. Strip identifiers where you can. Name the AI prov
 
 ---
 
-[← Webhooks and integrations](08-webhooks.md) · [Contents](../README.md#contents) · [Data, privacy and GDPR →](10-privacy-and-gdpr.md)
+[← Webhooks and integrations](08-webhooks.md) · [Contents](../README.md#contents) · [Privacy by design: GDPR in your code and data →](10-privacy-and-gdpr.md)
