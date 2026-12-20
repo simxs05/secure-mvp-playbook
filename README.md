@@ -14,7 +14,7 @@
 
 Small teams rarely get hacked by geniuses. They get hurt by boring things: a leaked API key, an admin account without 2FA, a signup form that turns into a spam cannon, a deploy with no way back, a privacy policy copied from a template that doesn't match the code.
 
-This repo is the checklist I use to avoid all of that. It's written from building and running production systems for a B2B outbound agency and from planning a multi-tenant website + CRM + newsletter platform, kept generic so anyone can reuse it.
+This repo is the checklist I use to avoid all of that. It's written from building and running production systems, kept generic so anyone can reuse it.
 
 ## What's inside
 
