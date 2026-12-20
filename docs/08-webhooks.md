@@ -29,13 +29,16 @@ The timestamp must be within **5 minutes** of now, in either direction. Older or
 
 Signatures are compared with a constant-time function, so response timing does not reveal how many characters matched.
 
-### Idempotency by event ID
+### Idempotency by event ID, atomically
 
-The event ID is inserted into a `webhook_events` table with `ON CONFLICT DO NOTHING`. If nothing was inserted, the event was already processed: return `200` with `duplicate: true` so the provider stops retrying, and do nothing else.
+If the event ID is recorded first and the processing fails afterwards, the provider's retry is treated as a duplicate and the event is **lost for good** (a lost complaint means you keep emailing someone who marked you as spam). So the example records the event ID **and** applies its effects in one atomic batch: either both happen or neither does, and the retry processes it. A repeat of a fully processed event returns `200` with `duplicate: true` so the provider stops retrying.
 
-### Symmetric signatures are fine (and future-proof)
+### HMAC or public-key signatures?
 
-HMAC-SHA256 depends on a shared secret, not on RSA or elliptic curves, so it is not weakened by future quantum computers the way public-key signatures are. For your own signed links and webhooks, prefer it over RS256/ES256 tokens.
+- **HMAC (shared secret)** when exactly two parties share the secret: you and one provider, or your own server signing links only it will verify. Simple and fast.
+- **Public-key signatures (Ed25519, ES256, RS256)** when third parties must *verify* without being able to *forge*. With HMAC, every verifier holds the signing key.
+
+The real-world risk today is key distribution and rotation, not quantum computers. (HMAC-SHA256 is also not weakened by them the way RSA and elliptic curves are, which is a nice property, not the reason to choose it.)
 
 ### Integrations in general
 

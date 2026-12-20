@@ -1,0 +1,6 @@
+# Run `pre-commit install` once; gitleaks then blocks commits that contain secrets.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.0
+    hooks:
+      - id: gitleaks

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sha256Hex } from "../src/crypto";
 import { readSession, ABSOLUTE_MS, IDLE_MS } from "../src/session";
 import { rateLimit } from "../src/rate-limit";
-import { recordSpend, withinDailyBudget } from "../src/cost-cap";
+import { reserveBudget } from "../src/cost-cap";
 
 const ORIGIN = "http://localhost:8787";
 const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
@@ -14,6 +14,8 @@ async function lastMailTo(to: string) {
   return env.DB.prepare("SELECT body FROM outbox WHERE to_addr = ?1 ORDER BY id DESC LIMIT 1").bind(to).first<{ body: string }>();
 }
 const tokenFrom = (link: string) => new URL(link).searchParams.get("token") ?? "";
+const postForm = (path: string, data: Record<string, string>) =>
+  call(path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(data).toString() });
 
 beforeEach(async () => {
   for (const t of ["subscribers", "outbox", "rate_limits", "sessions", "magic_links", "admins", "audit_log", "webhook_events", "spend"])
@@ -31,15 +33,21 @@ describe("signup with double opt-in", () => {
     expect(sub?.token_hash).toBe(await sha256Hex(token)); // only the hash is stored
     expect(sub?.token_hash).not.toBe(token);
 
-    expect((await call(`/api/confirm?token=${token}`)).status).toBe(200);
-    expect((await call(`/api/confirm?token=${token}`)).status).toBe(400); // single use
+    // A link scanner's GET must not confirm anything.
+    const page = await call(`/api/confirm?token=${token}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('method="post"');
+    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'ana@example.com'").first("status")).toBe("pending");
+
+    expect((await postForm("/api/confirm", { token })).status).toBe(200);
+    expect((await postForm("/api/confirm", { token })).status).toBe(400); // single use
   });
 
   it("rejects expired confirmation tokens", async () => {
     await post("/api/subscribe", { email: "old@example.com", turnstile: "mock-pass" });
     const token = tokenFrom((await lastMailTo("old@example.com"))!.body);
     await env.DB.prepare("UPDATE subscribers SET token_expires = 1 WHERE email = 'old@example.com'").run();
-    expect((await call(`/api/confirm?token=${token}`)).status).toBe(400);
+    expect((await postForm("/api/confirm", { token })).status).toBe(400);
   });
 
   it("silently drops honeypot submissions", async () => {
@@ -63,7 +71,7 @@ describe("signup with double opt-in", () => {
   it("gives the same answer for new and existing emails (no enumeration)", async () => {
     await post("/api/subscribe", { email: "same@example.com", turnstile: "mock-pass" });
     const t = tokenFrom((await lastMailTo("same@example.com"))!.body);
-    await call(`/api/confirm?token=${t}`);
+    await postForm("/api/confirm", { token: t });
     const again = await post("/api/subscribe", { email: "same@example.com", turnstile: "mock-pass" });
     expect(again.status).toBe(202);
     expect(await again.json()).toEqual({ ok: true });
@@ -78,19 +86,40 @@ describe("signup with double opt-in", () => {
   });
 });
 
+describe("suppression and scanners", () => {
+  it("never re-mails an address that complained", async () => {
+    await env.DB.prepare("INSERT INTO subscribers (email, status, created_at) VALUES ('angry@example.com', 'complained', 0)").run();
+    const res = await post("/api/subscribe", { email: "angry@example.com", turnstile: "mock-pass" });
+    expect(res.status).toBe(202); // same answer as always
+    expect(await lastMailTo("angry@example.com")).toBeNull();
+    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'angry@example.com'").first("status")).toBe("complained");
+  });
+
+  it("stores no raw email in rate-limit keys", async () => {
+    await post("/api/subscribe", { email: "private@example.com", turnstile: "mock-pass" });
+    const keys = await env.DB.prepare("SELECT key FROM rate_limits").all<{ key: string }>();
+    expect(keys.results.some((r) => r.key.includes("private@example.com"))).toBe(false);
+  });
+
+  it("rejects oversized bodies before parsing", async () => {
+    const res = await post("/api/subscribe", { email: "x@example.com", turnstile: "mock-pass", pad: "a".repeat(5000) });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("admin: magic link, session, CSRF, audit log", () => {
   async function signIn() {
     await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_1', 'owner@example.com')").run();
-    await post("/api/admin/magic-link", { email: "owner@example.com" });
+    await post("/api/admin/magic-link", { email: "owner@example.com", turnstile: "mock-pass" }, { "CF-Connecting-IP": crypto.randomUUID() });
     const token = tokenFrom((await lastMailTo("owner@example.com"))!.body);
-    const res = await call(`/api/admin/verify?token=${token}`);
+    const res = await postForm("/api/admin/verify", { token });
     const cookie = res.headers.get("Set-Cookie")!.split(";")[0];
     const { csrf } = (await res.json()) as { csrf: string };
     return { token, cookie, csrf };
   }
 
   it("answers the same for unknown emails and sends nothing", async () => {
-    const res = await post("/api/admin/magic-link", { email: "nobody@example.com" });
+    const res = await post("/api/admin/magic-link", { email: "nobody@example.com", turnstile: "mock-pass" });
     expect(res.status).toBe(202);
     expect(await lastMailTo("nobody@example.com")).toBeNull();
   });
@@ -98,7 +127,7 @@ describe("admin: magic link, session, CSRF, audit log", () => {
   it("uses each magic link once and sets a hardened cookie", async () => {
     const { token, cookie } = await signIn();
     expect(cookie.startsWith("__Host-sid=")).toBe(true);
-    expect((await call(`/api/admin/verify?token=${token}`)).status).toBe(400);
+    expect((await postForm("/api/admin/verify", { token })).status).toBe(400);
   });
 
   it("requires a session and a valid CSRF token for state-changing actions", async () => {
@@ -110,6 +139,20 @@ describe("admin: magic link, session, CSRF, audit log", () => {
     expect((await post("/api/admin/export", {}, { ...base, "X-CSRF-Token": csrf })).status).toBe(200);
     const actions = await env.DB.prepare("SELECT action FROM audit_log ORDER BY id").all<{ action: string }>();
     expect(actions.results.map((r) => r.action)).toEqual(["login", "export_subscribers"]);
+  });
+
+  it("lets a reloaded app fetch its CSRF token again", async () => {
+    const { cookie, csrf } = await signIn();
+    const res = await call("/api/admin/session", { headers: { Cookie: cookie } });
+    expect(await res.json()).toEqual({ ok: true, csrf });
+  });
+
+  it("limits sign-in emails per address across many IPs", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_2', 'boss@example.com')").run();
+    const statuses = [];
+    for (let i = 0; i < 4; i++)
+      statuses.push((await post("/api/admin/magic-link", { email: "boss@example.com", turnstile: "mock-pass" }, { "CF-Connecting-IP": `10.0.0.${i}` })).status);
+    expect(statuses).toEqual([202, 202, 202, 429]);
   });
 
   it("signs out everywhere", async () => {
@@ -149,7 +192,7 @@ describe("webhooks", () => {
     await env.DB.prepare("INSERT INTO subscribers (email, status, created_at) VALUES ('c@example.com', 'active', 0)").run();
     const evt = { type: "email.complained", data: { to: ["c@example.com"] } };
     expect(await (await signed("evt_1", evt)).json()).toEqual({ ok: true });
-    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'c@example.com'").first("status")).toBe("unsubscribed");
+    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'c@example.com'").first("status")).toBe("complained");
     expect(await (await signed("evt_1", evt)).json()).toEqual({ ok: true, duplicate: true });
   });
 
@@ -168,9 +211,16 @@ describe("limits and budgets", () => {
     expect((await rateLimit(env.DB, "k", 3, 60, t + 60)).allowed).toBe(true);
   });
 
-  it("blocks a paid call that would exceed the daily cap", async () => {
-    await recordSpend(env.DB, 4.5, "ai", "2026-01-01");
-    expect(await withinDailyBudget(env.DB, 5, 0.4, "2026-01-01")).toBe(true);
-    expect(await withinDailyBudget(env.DB, 5, 0.6, "2026-01-01")).toBe(false);
+  it("reserves budget atomically and fails closed at the cap", async () => {
+    expect(await reserveBudget(env.DB, 5, 4.5, "ai", "2026-01-01")).toBe(true);
+    expect(await reserveBudget(env.DB, 5, 0.4, "ai", "2026-01-01")).toBe(true);
+    expect(await reserveBudget(env.DB, 5, 0.2, "ai", "2026-01-01")).toBe(false);
+  });
+
+  it("does not overspend under concurrent reservations", async () => {
+    const results = await Promise.all(Array.from({ length: 20 }, () => reserveBudget(env.DB, 1, 0.1, "ai", "2026-01-02")));
+    expect(results.filter(Boolean).length).toBe(10);
+    const spent = await env.DB.prepare("SELECT SUM(usd) AS s FROM spend WHERE day = '2026-01-02'").first<{ s: number }>();
+    expect(spent!.s).toBeLessThanOrEqual(1.0000001);
   });
 });

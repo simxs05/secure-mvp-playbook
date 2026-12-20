@@ -38,6 +38,8 @@ A fresh ID is created when the magic link is verified, so any ID that existed be
 
 A magic link is a single-use token with a 15-minute expiry, stored as a hash. Use is **atomic**: one `UPDATE ... WHERE used_at IS NULL ... RETURNING` statement marks it used, so two simultaneous clicks cannot both succeed. The request endpoint answers the same way whether or not the email belongs to an admin, so it cannot be used to discover admin addresses.
 
+**Email link scanners.** Outlook Safe Links, Gmail, Proofpoint and Mimecast open links in emails before the person does. If a `GET` consumes the token, the scanner signs in (and throws the session away), and the real person gets "link expired". So the link opens a small page with a button, and only the `POST` from that button consumes the token. The same applies to double opt-in confirmations (chapter 07). Rate-limit sign-in emails per address as well as per IP, so nobody can flood an inbox from many IPs.
+
 If you do use passwords: a slow key-derivation function with a per-user salt, the work factor stored with the hash so it can be raised later, a minimum length, and a check against known-breached passwords.
 
 ### Sign out everywhere

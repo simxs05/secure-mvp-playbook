@@ -75,15 +75,18 @@ as $$
   )
 $$;
 
-create or replace function app.hit_rate_limit(p_key text, p_max int, p_window_s int) returns boolean
+-- The key is built INSIDE the function from the caller's own uid, so a caller can only spend
+-- their own quota and can't lock someone else out by passing a victim's key.
+create or replace function app.hit_rate_limit(p_scope text, p_max int, p_window_s int) returns boolean
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
   w timestamptz := to_timestamp(floor(extract(epoch from now()) / p_window_s) * p_window_s);
+  k text := left(p_scope, 40) || ':' || coalesce(app.uid()::text, 'none');
   c int;
 begin
-  insert into public.rate_hits (key, window_start, count) values (p_key, w, 1)
+  insert into public.rate_hits (key, window_start, count) values (k, w, 1)
   on conflict (key, window_start) do update set count = public.rate_hits.count + 1
   returning count into c;
   return c <= p_max;
@@ -97,7 +100,7 @@ set search_path = ''
 as $$
 begin
   if current_user = 'authenticated'
-     and not app.hit_rate_limit('documents:' || coalesce(app.uid()::text, 'none'), 20, 60) then
+     and not app.hit_rate_limit('documents', 20, 60) then
     raise exception 'rate limit exceeded' using errcode = 'P0001';
   end if;
   return new;
@@ -113,6 +116,12 @@ begin
   return new;
 end
 $$;
+
+-- Old windows are useless: purge them from a scheduled job (pg_cron or an external cron).
+create or replace function app.purge_rate_hits(p_older_than interval default interval '1 day') returns void
+language sql security definer
+set search_path = ''
+as $$ delete from public.rate_hits where window_start < now() - p_older_than $$;
 
 create trigger documents_rate_limit before insert on public.documents
   for each row execute function app.documents_rate_limit();

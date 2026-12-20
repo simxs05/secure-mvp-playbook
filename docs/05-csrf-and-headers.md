@@ -38,12 +38,14 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 | Header | Value | Stops |
 |---|---|---|
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` | Downgrade to HTTP |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` (see warning below) | Downgrade to HTTP |
 | `X-Content-Type-Options` | `nosniff` | MIME confusion |
 | `X-Frame-Options` | `DENY` | Clickjacking in old browsers |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` (site), `no-referrer` (API) | Leaking tokens in URLs |
 | `Permissions-Policy` | disable camera, mic, geolocation | Abuse of powerful APIs |
 | `Cache-Control` | `no-store` on private responses | Data in shared caches |
+
+> **HSTS preload is hard to undo.** `includeSubDomains; preload` forces HTTPS on every subdomain, for every browser, for a long time. If any subdomain still serves plain HTTP (an email click-tracking domain, a legacy host), it breaks. Start with `max-age=300` without `preload`, raise it over a few weeks once every subdomain is on HTTPS, and only then submit to hstspreload.org.
 
 ## In this repo
 

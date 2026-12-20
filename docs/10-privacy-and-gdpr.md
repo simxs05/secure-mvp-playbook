@@ -30,7 +30,7 @@ It removes a third-party data transfer and keeps your CSP short ([chapter 05](05
 
 ### Write the policy from the system
 
-Use the [outline](../templates/privacy-policy-outline.md). For each table and each integration, write: what, why, legal basis, how long, who processes it, where. Name processors by category and country, give names on request, and have a data-processing agreement with each.
+Use the [outline](../templates/privacy-policy.md). For each table and each integration, write: what, why, legal basis, how long, who processes it, where. Name processors by category and country, give names on request, and have a data-processing agreement with each.
 
 ### Retention you actually enforce
 

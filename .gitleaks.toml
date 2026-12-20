@@ -1,0 +1,9 @@
+# Gitleaks: default rules plus one documented exception.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secrets"
+# A placeholder that was in an early commit: base64 of the text "dev-only-not-a-real-secret".
+# It was never a real key and was removed; tests now generate a random secret per run.
+regexes = ['''whsec_ZGV2LW9ubHktbm90LWEtcmVhbC1zZWNyZXQ=''']

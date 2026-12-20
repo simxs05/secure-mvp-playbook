@@ -18,8 +18,9 @@ The example's `POST /api/subscribe` runs these checks **in this order**, cheapes
 3. **Email validation.** Length limits on local part and domain, a plausible TLD. In production, also reject disposable domains and domains with no MX record.
 4. **Bot check.** Cloudflare Turnstile, verified **server-side** against the siteverify endpoint. The widget alone proves nothing.
 5. **Rate limits, two keys.** 5 per 10 minutes per IP and 3 per hour per email. Per-IP stops a single bot; per-email stops someone bombing one victim from many IPs. Stored in the strongly consistent database, using one atomic `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` statement.
-6. **Double opt-in.** A random 256-bit token, stored only as a SHA-256 hash, valid for 48 hours, consumed in a single atomic `UPDATE`. Only confirmed addresses ever receive marketing email.
-7. **Same answer for everyone.** New, pending and already-active addresses all get `{"ok":true}` with `202`.
+6. **Double opt-in.** A random 256-bit token, stored only as a SHA-256 hash, valid for 48 hours, consumed in a single atomic `UPDATE`. The link in the email opens a page with a confirm button; only the `POST` consumes the token, because email security scanners open every link and would otherwise "confirm" addresses on their owners' behalf. Only confirmed addresses ever receive marketing email.
+7. **Suppression wins.** Addresses that complained or bounced are never re-mailed, whoever submits them again. Rate-limit keys use a hash of the email, not the email itself.
+8. **Same answer for everyone.** New, pending and already-active addresses all get `{"ok":true}` with `202`.
 
 ### Unsubscribe and suppression
 

@@ -35,9 +35,13 @@ Send a small share of traffic (for example 10%) to the new version, watch errors
 4. Cut over with the old version still deployable.
 5. Delete the old version only after a quiet week.
 
-### Dependencies
+### Dependencies and the CI supply chain
 
-Pin versions, let a bot open update PRs (this repo uses Dependabot), and run code scanning (this repo runs CodeQL on every push).
+- **Commit lockfiles and install with `npm ci`**, so CI uses exactly the versions you tested.
+- **Pin GitHub Actions to full commit SHAs**, not tags. In March 2025 the popular `tj-actions/changed-files` action was compromised and its tags were repointed to malicious code that dumped CI secrets; SHA-pinned workflows were not affected.
+- Give every workflow `permissions: contents: read` by default and use `persist-credentials: false` on checkout.
+- Scan for secrets on every push (this repo runs gitleaks over the full history) and before every commit (`pre-commit install` with the gitleaks hook). If a real secret leaks: **rotate first**, then clean history.
+- Let a bot open update PRs for every package directory (Dependabot here), and run code scanning (CodeQL with the security-extended queries).
 
 ## In this repo
 

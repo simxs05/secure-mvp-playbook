@@ -27,7 +27,9 @@ Write down the request, CPU, database read/write and storage limits of every fre
 
 ### Hard cost caps, checked before the call
 
-Every paid call (AI, enrichment, SMS) asks the database "how much have we spent today?" **before** it runs, and records the real cost after. If the check itself fails, the paid call does not run. This is the difference between an alert at 9am and a bill at 9am.
+Every paid call (AI, enrichment, SMS) **reserves** its estimated cost before it runs, and records the difference to the real cost after. If the reservation fails, the paid call does not run. This is the difference between an alert at 9am and a bill at 9am.
+
+The check and the reservation must be **one atomic statement**. "Read today's spend, then insert" lets 50 parallel requests all read "under budget" and all spend. The example uses a single `INSERT ... SELECT ... WHERE total + estimate <= cap` and a test that fires 20 reservations at once and proves the cap holds.
 
 ### Development is safe by default
 
@@ -35,7 +37,7 @@ Local and preview environments run in mock mode. Messages go to an outbox table,
 
 ## In this repo
 
-- [`src/cost-cap.ts`](../examples/worker/src/cost-cap.ts): `withinDailyBudget()` and `recordSpend()`. Test: *"blocks a paid call that would exceed the daily cap"* in [`test/app.test.ts`](../examples/worker/test/app.test.ts).
+- [`src/cost-cap.ts`](../examples/worker/src/cost-cap.ts): `reserveBudget()` and `reconcileSpend()`. Tests: *"reserves budget atomically and fails closed at the cap"*, *"does not overspend under concurrent reservations"* in [`test/app.test.ts`](../examples/worker/test/app.test.ts).
 - [`src/email.ts`](../examples/worker/src/email.ts): mock mode writes to `outbox`; live mode uses a send-only key.
 - [`wrangler.toml`](../examples/worker/wrangler.toml): local defaults are mock mode; production secrets are never in the file.
 

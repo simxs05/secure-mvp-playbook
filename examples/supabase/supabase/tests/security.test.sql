@@ -1,7 +1,7 @@
 -- pgTAP: run with `supabase test db`. Everything happens in one transaction and is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(21);
 
 -- Seed as the owner: two tenants, one user each.
 insert into public.orgs (id, name) values
@@ -74,6 +74,9 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
              and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg like 'search_path=%')), 0,
   'every SECURITY DEFINER function pins search_path');
 select ok((select count(*) from public.audit_log where action = 'document.created') >= 20, 'every insert is audited');
+select ok(not exists (select 1 from public.rate_hits where key like '%00000000-0000-0000-0000-0000000000b1%'),
+  'a user can only consume their own rate-limit quota');
+select ok(not has_function_privilege('authenticated', 'app.purge_rate_hits(interval)', 'execute'), 'only the server can purge rate-limit data');
 
 select * from finish();
 rollback;

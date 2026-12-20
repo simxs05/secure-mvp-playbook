@@ -26,8 +26,17 @@ export function unauthenticatedResponse(pathname: string, origin: string): Respo
   return Response.redirect(`${origin}/login?next=${next}`, 307);
 }
 
-/** Open-redirect guard for `?next=`: only same-site relative paths. */
-export function safeNext(next: string | null): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
-  return next;
+/**
+ * Open-redirect guard for `?next=`. String checks are not enough: browsers strip tabs and newlines
+ * from URLs, so "/\t/evil.com" becomes "//evil.com". Parse it the way the browser will and
+ * keep it only if it stays on our origin.
+ */
+export function safeNext(next: string | null, origin = "https://app.example.com"): string {
+  if (!next || !next.startsWith("/") || /[\x00-\x1f\x7f\\]/.test(next)) return "/";
+  try {
+    const u = new URL(next, origin);
+    return u.origin === origin ? u.pathname + u.search + u.hash : "/";
+  } catch {
+    return "/";
+  }
 }

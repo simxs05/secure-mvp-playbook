@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 -- Newsletter subscribers. Confirmation tokens are stored only as hashes.
 CREATE TABLE IF NOT EXISTS subscribers (
   email          TEXT PRIMARY KEY,
-  status         TEXT NOT NULL CHECK (status IN ('pending', 'active', 'unsubscribed')),
+  status         TEXT NOT NULL CHECK (status IN ('pending', 'active', 'unsubscribed', 'complained', 'bounced')),
   token_hash     TEXT,
   token_expires  INTEGER,
   created_at     INTEGER NOT NULL,
