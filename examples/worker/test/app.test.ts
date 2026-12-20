@@ -131,7 +131,7 @@ describe("admin: magic link, session, CSRF, audit log", () => {
 });
 
 describe("webhooks", () => {
-  const secret = "whsec_ZGV2LW9ubHktbm90LWEtcmVhbC1zZWNyZXQ=";
+  const secret = env.WEBHOOK_SECRET;
   async function signed(id: string, payload: object, ts = Math.floor(Date.now() / 1000)) {
     const raw = JSON.stringify(payload);
     const keyBytes = Uint8Array.from(atob(secret.slice(6)), (c) => c.charCodeAt(0));

@@ -1,3 +1,4 @@
 # Copy to .dev.vars for local secrets (git-ignored). Only needed for MODE=live testing.
 TURNSTILE_SECRET=
 EMAIL_SEND_KEY=
+WEBHOOK_SECRET=
