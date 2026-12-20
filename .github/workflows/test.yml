@@ -16,3 +16,16 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+
+  supabase:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/supabase
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase db start
+      - run: supabase test db
