@@ -77,4 +77,4 @@ NIST SP 800-63B · OWASP Cheat Sheets: Password Storage, Authentication, File Up
 
 ---
 
-[← Domains, DNS and email](18-domains-dns-and-email.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Domains, DNS and email](18-domains-dns-and-email.md) · [Contents](../README.md#contents) · [Automation platforms →](20-automation-platforms.md)
