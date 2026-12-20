@@ -1,10 +1,52 @@
 # 13 · Monitoring and incidents
 
-Template: [`templates/INCIDENT-RESPONSE.md`](../templates/INCIDENT-RESPONSE.md).
+## What goes wrong
 
-- An append-only audit log of admin actions: logins, exports, deletions, sends, permission changes.
-- Alerts for the unusual: logins at odd hours, many failed logins, webhook signature failures, a failed backup, a sign-up spike.
-- A one-page incident plan in the repo: who to call, how to lock all admin accounts, kill all sessions, pause sending and rotate keys within minutes.
+- An admin account is used from a new country at 3am. Nobody notices for two weeks.
+- Webhook signature failures jump from zero to hundreds an hour (someone is probing). Nobody notices.
+- A breach is discovered, and the team spends the first hour working out who can even lock the accounts.
+
+## The decisions
+
+### An append-only audit log
+
+Every security-relevant admin action writes a row: logins, exports, bulk deletes, sends to the full list, permission and key changes, "sign out everywhere". The application code has no path that updates or deletes audit rows. Keep it for at least 12 months.
+
+### Alert on the unusual, not on everything
+
+| Signal | Example threshold |
+|---|---|
+| Failed logins / magic-link requests | > 10 per hour for one account or IP |
+| Admin login from a new country or at odd hours | Any |
+| Webhook signature failures | > 5 per hour |
+| Sign-ups | 3x the 7-day average |
+| Backup job | Any failure |
+| Paid API spend | 2x the 7-day average |
+
+Send alerts to a channel someone reads, with a link to the relevant log. Fewer, better alerts get acted on.
+
+### A one-page incident plan, in the repo
+
+When something happens, nobody reads a 30-page policy. The [template](../templates/INCIDENT-RESPONSE.md) fits on one page:
+
+1. **Contain (15 minutes):** lock admin accounts, kill all sessions, pause sending and jobs, rotate affected keys.
+2. **Assess (2 hours):** what, since when, which data, how many people. Preserve logs and a snapshot first.
+3. **Notify:** under GDPR, a personal-data breach with risk to people goes to the data protection authority **within 72 hours**, and to the people affected if the risk is high.
+4. **Recover and learn:** restore if needed, write a short post-mortem, ship the one change that prevents a repeat.
+
+Run it as a 30-minute drill once a year.
+
+## In this repo
+
+- `audit_log` in [`migrations/0001_init.sql`](../examples/worker/migrations/0001_init.sql) and the `audit()` helper in [`src/index.ts`](../examples/worker/src/index.ts). Test: *requires a session and a valid CSRF token for state-changing actions* checks that `login` and `export_subscribers` are both recorded.
+- `revokeAllSessions()` in [`src/session.ts`](../examples/worker/src/session.ts) is the "kill all sessions" step.
+
+## Checklist
+
+- [ ] Append-only audit log for admin actions, kept 12 months
+- [ ] A short list of high-signal alerts going to a real channel
+- [ ] One-page incident plan in the repo, drilled once a year
+- [ ] Everyone knows the 72-hour GDPR clock
 
 ---
 

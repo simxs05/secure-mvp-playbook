@@ -18,33 +18,41 @@ export function readCookie(req: Request): string | null {
   return m ? m[1] : null;
 }
 
-/** Create a session. Only the SHA-256 of the ID is stored, so a DB leak can't be replayed. */
-export async function createSession(db: D1Database, userId: string): Promise<string> {
-  const id = randomToken();
-  const now = Date.now();
-  await db
-    .prepare("INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?3)")
-    .bind(await sha256Hex(id), userId, now)
-    .run();
-  return id;
+export interface Session {
+  userId: string;
+  csrf: string;
 }
 
-/** Returns the user ID, or null if missing, idle-expired or past the absolute limit. */
-export async function readSession(db: D1Database, req: Request, now = Date.now()): Promise<string | null> {
+/**
+ * Create a session. Only the SHA-256 of the ID is stored, so a DB leak can't be replayed.
+ * Each session gets its own CSRF token (synchronizer token pattern).
+ */
+export async function createSession(db: D1Database, userId: string, now = Date.now()): Promise<{ id: string; csrf: string }> {
+  const id = randomToken();
+  const csrf = randomToken();
+  await db
+    .prepare("INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?4)")
+    .bind(await sha256Hex(id), userId, csrf, now)
+    .run();
+  return { id, csrf };
+}
+
+/** Returns the session, or null if missing, idle-expired or past the absolute limit. */
+export async function readSession(db: D1Database, req: Request, now = Date.now()): Promise<Session | null> {
   const id = readCookie(req);
   if (!id) return null;
   const hash = await sha256Hex(id);
   const row = await db
-    .prepare("SELECT user_id, created_at, last_seen_at FROM sessions WHERE id_hash = ?1")
+    .prepare("SELECT user_id, csrf_token, created_at, last_seen_at FROM sessions WHERE id_hash = ?1")
     .bind(hash)
-    .first<{ user_id: string; created_at: number; last_seen_at: number }>();
+    .first<{ user_id: string; csrf_token: string; created_at: number; last_seen_at: number }>();
   if (!row) return null;
   if (now - row.last_seen_at > IDLE_MS || now - row.created_at > ABSOLUTE_MS) {
     await db.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash).run();
     return null;
   }
   await db.prepare("UPDATE sessions SET last_seen_at = ?2 WHERE id_hash = ?1").bind(hash, now).run();
-  return row.user_id;
+  return { userId: row.user_id, csrf: row.csrf_token };
 }
 
 /** "Sign out everywhere": also call on password reset, lockout and privilege change. */

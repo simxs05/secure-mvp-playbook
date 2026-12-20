@@ -1,0 +1,176 @@
+import { env, SELF } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { sha256Hex } from "../src/crypto";
+import { readSession, ABSOLUTE_MS, IDLE_MS } from "../src/session";
+import { rateLimit } from "../src/rate-limit";
+import { recordSpend, withinDailyBudget } from "../src/cost-cap";
+
+const ORIGIN = "http://localhost:8787";
+const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  call(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+async function lastMailTo(to: string) {
+  return env.DB.prepare("SELECT body FROM outbox WHERE to_addr = ?1 ORDER BY id DESC LIMIT 1").bind(to).first<{ body: string }>();
+}
+const tokenFrom = (link: string) => new URL(link).searchParams.get("token") ?? "";
+
+beforeEach(async () => {
+  for (const t of ["subscribers", "outbox", "rate_limits", "sessions", "magic_links", "admins", "audit_log", "webhook_events", "spend"])
+    await env.DB.prepare(`DELETE FROM ${t}`).run();
+});
+
+describe("signup with double opt-in", () => {
+  it("creates a pending subscriber, emails a link, and confirms once", async () => {
+    const res = await post("/api/subscribe", { email: "Ana@Example.com", turnstile: "mock-pass" }, { "CF-Connecting-IP": "1.1.1.1" });
+    expect(res.status).toBe(202);
+    const sub = await env.DB.prepare("SELECT status, token_hash FROM subscribers WHERE email = 'ana@example.com'").first<{ status: string; token_hash: string }>();
+    expect(sub?.status).toBe("pending");
+
+    const token = tokenFrom((await lastMailTo("ana@example.com"))!.body);
+    expect(sub?.token_hash).toBe(await sha256Hex(token)); // only the hash is stored
+    expect(sub?.token_hash).not.toBe(token);
+
+    expect((await call(`/api/confirm?token=${token}`)).status).toBe(200);
+    expect((await call(`/api/confirm?token=${token}`)).status).toBe(400); // single use
+  });
+
+  it("rejects expired confirmation tokens", async () => {
+    await post("/api/subscribe", { email: "old@example.com", turnstile: "mock-pass" });
+    const token = tokenFrom((await lastMailTo("old@example.com"))!.body);
+    await env.DB.prepare("UPDATE subscribers SET token_expires = 1 WHERE email = 'old@example.com'").run();
+    expect((await call(`/api/confirm?token=${token}`)).status).toBe(400);
+  });
+
+  it("silently drops honeypot submissions", async () => {
+    const res = await post("/api/subscribe", { email: "bot@example.com", website: "http://spam", turnstile: "mock-pass" });
+    expect(res.status).toBe(202);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers").first("n")).toBe(0);
+  });
+
+  it("requires the bot check", async () => {
+    expect((await post("/api/subscribe", { email: "x@example.com", turnstile: "wrong" })).status).toBe(403);
+  });
+
+  it("rate limits per IP", async () => {
+    const statuses = [];
+    for (let i = 0; i < 6; i++)
+      statuses.push((await post("/api/subscribe", { email: `u${i}@example.com`, turnstile: "mock-pass" }, { "CF-Connecting-IP": "9.9.9.9" })).status);
+    expect(statuses.slice(0, 5).every((s) => s === 202)).toBe(true);
+    expect(statuses[5]).toBe(429);
+  });
+
+  it("gives the same answer for new and existing emails (no enumeration)", async () => {
+    await post("/api/subscribe", { email: "same@example.com", turnstile: "mock-pass" });
+    const t = tokenFrom((await lastMailTo("same@example.com"))!.body);
+    await call(`/api/confirm?token=${t}`);
+    const again = await post("/api/subscribe", { email: "same@example.com", turnstile: "mock-pass" });
+    expect(again.status).toBe(202);
+    expect(await again.json()).toEqual({ ok: true });
+  });
+
+  it("sends security headers on every response", async () => {
+    const res = await call("/nope");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+describe("admin: magic link, session, CSRF, audit log", () => {
+  async function signIn() {
+    await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_1', 'owner@example.com')").run();
+    await post("/api/admin/magic-link", { email: "owner@example.com" });
+    const token = tokenFrom((await lastMailTo("owner@example.com"))!.body);
+    const res = await call(`/api/admin/verify?token=${token}`);
+    const cookie = res.headers.get("Set-Cookie")!.split(";")[0];
+    const { csrf } = (await res.json()) as { csrf: string };
+    return { token, cookie, csrf };
+  }
+
+  it("answers the same for unknown emails and sends nothing", async () => {
+    const res = await post("/api/admin/magic-link", { email: "nobody@example.com" });
+    expect(res.status).toBe(202);
+    expect(await lastMailTo("nobody@example.com")).toBeNull();
+  });
+
+  it("uses each magic link once and sets a hardened cookie", async () => {
+    const { token, cookie } = await signIn();
+    expect(cookie.startsWith("__Host-sid=")).toBe(true);
+    expect((await call(`/api/admin/verify?token=${token}`)).status).toBe(400);
+  });
+
+  it("requires a session and a valid CSRF token for state-changing actions", async () => {
+    const { cookie, csrf } = await signIn();
+    const base = { Cookie: cookie, "Sec-Fetch-Site": "same-origin" };
+    expect((await post("/api/admin/export", {})).status).toBe(401);
+    expect((await post("/api/admin/export", {}, base)).status).toBe(403);
+    expect((await post("/api/admin/export", {}, { ...base, "Sec-Fetch-Site": "cross-site", "X-CSRF-Token": csrf })).status).toBe(403);
+    expect((await post("/api/admin/export", {}, { ...base, "X-CSRF-Token": csrf })).status).toBe(200);
+    const actions = await env.DB.prepare("SELECT action FROM audit_log ORDER BY id").all<{ action: string }>();
+    expect(actions.results.map((r) => r.action)).toEqual(["login", "export_subscribers"]);
+  });
+
+  it("signs out everywhere", async () => {
+    const { cookie, csrf } = await signIn();
+    const h = { Cookie: cookie, "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": csrf };
+    expect((await post("/api/admin/logout-all", {}, h)).status).toBe(200);
+    expect((await post("/api/admin/export", {}, h)).status).toBe(401);
+  });
+
+  it("expires idle and too-old sessions", async () => {
+    const { cookie } = await signIn();
+    const req = new Request(ORIGIN, { headers: { Cookie: cookie } });
+    const row = await env.DB.prepare("SELECT created_at FROM sessions").first<{ created_at: number }>();
+    expect(await readSession(env.DB, req, row!.created_at + IDLE_MS + 1)).toBeNull();
+    const { cookie: c2 } = await signIn();
+    await env.DB.prepare("UPDATE sessions SET last_seen_at = ?1").bind(Date.now()).run();
+    expect(await readSession(env.DB, new Request(ORIGIN, { headers: { Cookie: c2 } }), Date.now() + ABSOLUTE_MS + 1)).toBeNull();
+  });
+});
+
+describe("webhooks", () => {
+  const secret = "whsec_ZGV2LW9ubHktbm90LWEtcmVhbC1zZWNyZXQ=";
+  async function signed(id: string, payload: object, ts = Math.floor(Date.now() / 1000)) {
+    const raw = JSON.stringify(payload);
+    const keyBytes = Uint8Array.from(atob(secret.slice(6)), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${ts}.${raw}`));
+    const sig = "v1," + btoa(String.fromCharCode(...new Uint8Array(mac)));
+    return call("/api/webhooks/email", {
+      method: "POST",
+      headers: { "svix-id": id, "svix-timestamp": String(ts), "svix-signature": sig },
+      body: raw,
+    });
+  }
+
+  it("unsubscribes on a complaint, and processes each event only once", async () => {
+    await env.DB.prepare("INSERT INTO subscribers (email, status, created_at) VALUES ('c@example.com', 'active', 0)").run();
+    const evt = { type: "email.complained", data: { to: ["c@example.com"] } };
+    expect(await (await signed("evt_1", evt)).json()).toEqual({ ok: true });
+    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'c@example.com'").first("status")).toBe("unsubscribed");
+    expect(await (await signed("evt_1", evt)).json()).toEqual({ ok: true, duplicate: true });
+  });
+
+  it("rejects bad signatures and old timestamps", async () => {
+    const bad = await call("/api/webhooks/email", { method: "POST", headers: { "svix-id": "x", "svix-timestamp": "1", "svix-signature": "v1,AAAA" }, body: "{}" });
+    expect(bad.status).toBe(400);
+    expect((await signed("evt_old", {}, Math.floor(Date.now() / 1000) - 3600)).status).toBe(400);
+  });
+});
+
+describe("limits and budgets", () => {
+  it("rate limit windows reset", async () => {
+    const t = 1_000_000;
+    for (let i = 0; i < 3; i++) await rateLimit(env.DB, "k", 3, 60, t);
+    expect((await rateLimit(env.DB, "k", 3, 60, t)).allowed).toBe(false);
+    expect((await rateLimit(env.DB, "k", 3, 60, t + 60)).allowed).toBe(true);
+  });
+
+  it("blocks a paid call that would exceed the daily cap", async () => {
+    await recordSpend(env.DB, 4.5, "ai", "2026-01-01");
+    expect(await withinDailyBudget(env.DB, 5, 0.4, "2026-01-01")).toBe(true);
+    expect(await withinDailyBudget(env.DB, 5, 0.6, "2026-01-01")).toBe(false);
+  });
+});

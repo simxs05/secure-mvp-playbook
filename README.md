@@ -5,6 +5,8 @@
 **How to ship a small web product that is secure and private by default, mostly on free tiers.**
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
+[![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
+![tests](https://img.shields.io/badge/tests-30%20passing-2ea44f)
 ![OWASP aligned](https://img.shields.io/badge/OWASP-aligned-000?logo=owasp)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
 ![GDPR](https://img.shields.io/badge/GDPR-by%20design-2f4fd8)
@@ -20,9 +22,11 @@ This repo is the checklist I use to avoid all of that. It's written from buildin
 
 | | |
 |---|---|
-| 📖 **[14 short chapters](#contents)** | From principles to launch, each readable in 3 minutes |
+| 📖 **[14 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[Worker code examples](examples/worker)** | Sessions, CSRF, webhook signatures, bot checks, rate limits, cost caps. Typed, tested in CI |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in, magic-link admin, CSRF, audit log, signed webhooks. 30 tests in the real Workers runtime with D1 |
+| 🛡️ **CI you can see** | Tests, typecheck and CodeQL on every push; Dependabot weekly |
 | 📄 **[Templates](templates)** | Security headers, `SECURITY.md`, one-page incident plan, GDPR privacy policy outline |
 
 ## The 10 non-negotiables
@@ -71,12 +75,13 @@ flowchart LR
 | 12 | [Shipping changes safely](docs/12-shipping-safely.md) |
 | 13 | [Monitoring and incidents](docs/13-monitoring-and-incidents.md) |
 | 14 | [Launch](docs/14-launch.md) |
+| ⊕ | [Threat model](docs/threat-model.md) |
 
 ## How to use it
 
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
-- **Writing code?** Copy what you need from [`examples/worker`](examples/worker). Each module is small, typed and tested.
+- **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
 
 ## Sources
 

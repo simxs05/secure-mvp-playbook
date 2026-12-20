@@ -1,13 +1,65 @@
 # 10 · Data, privacy and GDPR
 
-Outline: [`templates/privacy-policy-outline.md`](../templates/privacy-policy-outline.md). Practical notes, not legal advice.
+Practical engineering notes for products serving people in the EU. Not legal advice; have a lawyer review the final policy.
 
-- **Collect less.** Email required, name optional, nothing else unless a feature needs it.
-- Cookieless analytics where possible. Strictly necessary security cookies need no consent banner under the ePrivacy rules; analytics and ad cookies do.
-- Self-host fonts: loading them from a third party sends every visitor's IP abroad, and a German court fined exactly that (LG München, 2022).
-- Name processors by category and location, give the names on request, and keep a data-processing agreement with each.
-- Write down retention: how long each kind of data lives and how it is deleted.
-- Don't publish your exact security tuning. Describe what you protect, not how the guard rails are set.
+## What goes wrong
+
+- The privacy policy, copied from a template, mentions cookies and processors you don't use and misses the ones you do.
+- A cookie banner appears for analytics that did not need cookies at all, or is missing for cookies that did.
+- Google Fonts are loaded from Google's servers, sending every visitor's IP address to the US. A Munich court awarded damages for exactly this in 2022 (LG München I, 3 O 17493/20).
+- Old leads, test data and unconfirmed sign-ups stay in the database forever.
+
+## The decisions
+
+### Collect less
+
+Email required, name optional, nothing else unless a feature needs it. Every field you don't collect is a field you can't leak and don't have to explain.
+
+### Cookies: only what is strictly necessary
+
+Under the ePrivacy rules (in Greece, Law 3471/2006 Art. 4(5)), cookies that are strictly necessary for security or for a service the user asked for do not need consent. Analytics and advertising cookies do.
+
+- Use cookieless analytics where possible.
+- Security cookies set by your edge provider (bot management) are strictly necessary; list them anyway.
+- A preference such as "don't show the newsletter popup again" can live in `localStorage` on the device; say so in the policy.
+- If you have nothing that needs consent, you need no banner. Don't add one for show.
+
+### Self-host fonts and scripts
+
+It removes a third-party data transfer and keeps your CSP short ([chapter 05](05-csrf-and-headers.md)).
+
+### Write the policy from the system
+
+Use the [outline](../templates/privacy-policy-outline.md). For each table and each integration, write: what, why, legal basis, how long, who processes it, where. Name processors by category and country, give names on request, and have a data-processing agreement with each.
+
+### Retention you actually enforce
+
+| Data | Example retention |
+|---|---|
+| Unconfirmed sign-ups | 7 days, then deleted |
+| Unsubscribed contacts | Kept only on the suppression list (hashed if you can) |
+| Audit log | 12 months |
+| Backups | Rolling 30 to 90 days |
+
+Implement deletion as a scheduled job, not a promise.
+
+### Don't publish your security tuning
+
+Describe what you protect and that you use reasonable measures. Don't list exact rate limits, bot rules or the name of every security vendor on a public page.
+
+## Common mistakes
+
+- Pre-ticked consent boxes.
+- Using the newsletter list for a different purpose than the one people signed up for.
+- No process for access and deletion requests (you have one month to answer under GDPR).
+
+## Checklist
+
+- [ ] Data minimised; optional fields really optional
+- [ ] Only strictly necessary cookies, or a real consent flow
+- [ ] Fonts and scripts self-hosted
+- [ ] Policy written from the schema and integrations; processors and transfers listed
+- [ ] Retention enforced by jobs; access and deletion requests handled within a month
 
 ---
 

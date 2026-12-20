@@ -1,8 +1,33 @@
 # 14 · Launch
 
-The full checklist lives in [`checklists/launch-checklist.md`](../checklists/launch-checklist.md). Launch gradually: internal users first, then a small share of real traffic, then everyone.
+Launch is not a moment, it's a ramp. The goal is to find problems while they are still small.
 
+## Gates before any real user
+
+Work through the [launch checklist](../checklists/launch-checklist.md). Every box is either ticked, or written down as an accepted risk with an owner and a date. Nothing is "we'll see".
+
+Then three external checks, all free:
+
+1. **Headers:** run your domain through a header scanner (e.g. securityheaders.com) and Mozilla's HTTP Observatory.
+2. **Baseline scan:** run the OWASP ZAP baseline scan against a staging copy.
+3. **Email:** confirm SPF, DKIM and DMARC pass on a real message to Gmail and Outlook before you send to anyone.
+
+## The ramp
+
+1. **Internal:** the team uses it for real for a few days. Mock mode off, real email, real limits.
+2. **Friendly users:** 10 to 50 people who will tell you when something is off.
+3. **Small share of real traffic,** watching the alerts from [chapter 13](13-monitoring-and-incidents.md).
+4. **Everyone.**
+
+For a newsletter or email product, warm up sending: start with your most engaged contacts in small batches and grow volume over days, not minutes.
+
+## The first week
+
+- Read the audit log and the alerts daily.
+- Check spend daily.
+- Answer every access or deletion request properly; it is also a test of your process.
+- Write down every surprise. The second version of this checklist is built from that list.
 
 ---
 
-[← Monitoring and incidents](13-monitoring-and-incidents.md) · [Contents](../README.md#contents)
+[← Monitoring and incidents](13-monitoring-and-incidents.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)

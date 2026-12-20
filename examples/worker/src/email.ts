@@ -1,0 +1,20 @@
+import type { Env } from "./env";
+
+/**
+ * Outgoing email. In mock mode (the default) nothing leaves the Worker: the message is written
+ * to the `outbox` table so you can inspect it. Live mode uses a send-only API key.
+ */
+export async function sendEmail(env: Env, to: string, subject: string, body: string): Promise<void> {
+  if (env.MODE !== "live") {
+    await env.DB.prepare("INSERT INTO outbox (at, to_addr, subject, body) VALUES (?1, ?2, ?3, ?4)")
+      .bind(Date.now(), to, subject, body)
+      .run();
+    return;
+  }
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.EMAIL_SEND_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env.EMAIL_FROM, to, subject, text: body }),
+  });
+  if (!res.ok) throw new Error(`email send failed: ${res.status}`);
+}

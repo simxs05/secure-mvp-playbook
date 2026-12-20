@@ -1,11 +1,63 @@
 # 12 · Shipping changes safely
 
+## What goes wrong
 
-- Every schema change is a numbered migration, tested on a copy before production.
-- Typecheck and tests gate every deploy, including tests that one customer can never see another customer's data.
-- Staged deploys: send a small share of traffic to the new version first, with a one-line rollback ready.
-- Moving a live app to new infrastructure: full backup, a parity test comparing old and new responses, then cut over with the old version still runnable.
-- Dependencies pinned and scanned; a baseline web scan (e.g. OWASP ZAP) before launch.
+- A migration renames a column; the old version of the app, still serving traffic for 30 seconds, starts throwing errors.
+- A refactor breaks the tenant filter on one query and customer A can see customer B's data.
+- A deploy goes out on Friday evening with no way back except "fix forward".
+- Moving an app to new infrastructure, a subtle difference (timezones, encoding, a missing header) only shows up for real users.
+
+## The decisions
+
+### Migrations
+
+- Numbered files in the repo, applied by a tool, never by hand in a console.
+- Tested on a copy of production data first.
+- **Expand, then contract:** add the new column, deploy code that writes both, backfill, switch reads, and only then drop the old one. Each step is backward compatible with the version still running.
+
+### Tests that gate the deploy
+
+Typecheck and tests run on every push and block the deploy if they fail. Beyond unit tests, include:
+
+- **Integration tests against a real database.** This repo runs the Worker in the actual Workers runtime with a real (local) D1 database, applying the same migrations as production.
+- **Isolation tests:** for every endpoint that returns data, a test that a user from tenant A gets nothing from tenant B.
+- **Security behaviour tests:** single-use tokens are single use, CSRF is enforced, headers are present. They are cheap and they stop regressions.
+
+### Staged rollout and one-line rollback
+
+Send a small share of traffic (for example 10%) to the new version, watch errors for a few minutes, then go to 100%. Keep the rollback command printed in the deploy output so anyone can run it at 2am.
+
+### Moving infrastructure
+
+1. Full backup.
+2. Run the new version side by side.
+3. **Parity test:** replay the same requests against old and new and compare responses byte for byte.
+4. Cut over with the old version still deployable.
+5. Delete the old version only after a quiet week.
+
+### Dependencies
+
+Pin versions, let a bot open update PRs (this repo uses Dependabot), and run code scanning (this repo runs CodeQL on every push).
+
+## In this repo
+
+- [`migrations/`](../examples/worker/migrations) applied in tests via `applyD1Migrations()`.
+- [`vitest.config.ts`](../examples/worker/vitest.config.ts) and [`test/app.test.ts`](../examples/worker/test/app.test.ts): integration tests in the real runtime.
+- [`.github/workflows`](../.github/workflows): tests, typecheck and CodeQL on every push; [`.github/dependabot.yml`](../.github/dependabot.yml).
+
+## Common mistakes
+
+- Destructive migrations in the same deploy as the code change.
+- Only testing the happy path.
+- "We'll add CI later."
+
+## Checklist
+
+- [ ] Migrations versioned, tested on a copy, expand-then-contract
+- [ ] CI blocks deploys on failing typecheck/tests
+- [ ] Isolation and security-behaviour tests exist
+- [ ] Staged rollout and a tested one-line rollback
+- [ ] Dependency updates automated; code scanning on
 
 ---
 

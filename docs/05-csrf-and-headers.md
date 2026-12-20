@@ -1,20 +1,69 @@
 # 05 · CSRF and security headers
 
-Code: [`csrf.ts`](../examples/worker/src/csrf.ts), headers file: [`templates/_headers`](../templates/_headers).
+## What goes wrong
 
-**CSRF, in layers**
+- **CSRF:** an admin is signed in. They open a malicious page in another tab. That page submits a hidden form to `/api/admin/export` and the browser attaches the admin's cookie. Without protection, the request succeeds.
+- **XSS amplification:** one unescaped field lets an attacker run script on your origin. Without a Content-Security-Policy, that script can load more script from anywhere and send data anywhere.
+- **Clickjacking:** your admin page is framed invisibly on another site and the user is tricked into clicking "delete".
 
-1. A synchronizer token on every state-changing request, sent in a header or form field, never only in a cookie.
-2. Reject cross-site requests with `Sec-Fetch-Site`, and check `Origin` as a fallback.
-3. `SameSite=Strict` on the session cookie as defence in depth.
-4. Never change state on `GET`.
+## The decisions
 
-**Headers**
+### CSRF in layers
 
-- `Content-Security-Policy`: `default-src 'self'`, only the exact hosts you use, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`. Ship it as `Content-Security-Policy-Report-Only` for a week, then enforce. Self-host scripts and fonts so the policy can stay strict.
-- `Strict-Transport-Security` with a long `max-age`, plus a permanent HTTP to HTTPS redirect.
-- `X-Content-Type-Options: nosniff`, a strict `Referrer-Policy`, a `Permissions-Policy` that disables what you don't use.
-- `Cache-Control: no-store` on private API responses.
+No single control is perfect across all browsers, so the example uses three, plus a rule:
+
+1. **Fetch Metadata.** Modern browsers send `Sec-Fetch-Site`. Anything other than `same-origin` (or `none` for direct navigation) is rejected for state-changing requests.
+2. **Origin fallback.** If `Sec-Fetch-Site` is missing (older browsers, some clients), the `Origin` header must equal your app origin.
+3. **Synchronizer token.** Each session has its own random CSRF token, returned once at login and sent back in an `X-CSRF-Token` header. It is compared in constant time.
+4. **No state changes on GET.** Ever. Confirmation links are the one deliberate exception, and they only flip a single-use token.
+
+`SameSite=Strict` on the session cookie is a fourth, independent layer.
+
+### Content-Security-Policy
+
+For the API: `default-src 'none'` (it serves JSON, not pages). For the site:
+
+```
+default-src 'self'; script-src 'self' https://challenges.cloudflare.com;
+frame-src https://challenges.cloudflare.com; object-src 'none';
+base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+- List exact hosts, never wildcards like `https:`.
+- Self-host scripts and fonts so the list stays short.
+- Ship it as `Content-Security-Policy-Report-Only` for a week, fix what breaks, then enforce.
+- `frame-ancestors` only works as a header, not in a `<meta>` tag.
+
+### The rest of the headers
+
+| Header | Value | Stops |
+|---|---|---|
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` | Downgrade to HTTP |
+| `X-Content-Type-Options` | `nosniff` | MIME confusion |
+| `X-Frame-Options` | `DENY` | Clickjacking in old browsers |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` (site), `no-referrer` (API) | Leaking tokens in URLs |
+| `Permissions-Policy` | disable camera, mic, geolocation | Abuse of powerful APIs |
+| `Cache-Control` | `no-store` on private responses | Data in shared caches |
+
+## In this repo
+
+- [`src/csrf.ts`](../examples/worker/src/csrf.ts) and [`src/headers.ts`](../examples/worker/src/headers.ts).
+- [`templates/_headers`](../templates/_headers): ready-to-use headers for static pages.
+- Tests: *blocks cross-site requests even with a token*, *falls back to Origin when Fetch Metadata is missing*, *blocks a wrong token*, *requires a session and a valid CSRF token for state-changing actions*, *sends security headers on every response*.
+
+## Common mistakes
+
+- Storing the CSRF token only in a cookie (the browser sends it automatically, which defeats the point).
+- `unsafe-inline` in `script-src` "temporarily".
+- Setting headers on HTML but forgetting the API and error responses. In the example, every response, including 404 and 500, goes through the same `json()` helper with the headers attached.
+
+## Checklist
+
+- [ ] Fetch Metadata + Origin + per-session token on every state change
+- [ ] No state changes on GET
+- [ ] CSP enforced, exact hosts only, no `unsafe-inline` scripts
+- [ ] HSTS, nosniff, frame protection, referrer policy, permissions policy
+- [ ] Headers on every response, including errors
 
 ---
 
