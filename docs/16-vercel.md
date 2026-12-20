@@ -17,6 +17,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 - Generate a **nonce per request in middleware** and use `script-src 'self' 'nonce-…' 'strict-dynamic'`. No `'unsafe-inline'` for scripts.
 - **Name the one database host in `connect-src`** (`https://<project>.supabase.co` and its `wss://` for realtime). An injected script then can't send a session token anywhere else.
+- `style-src 'unsafe-inline'` is a common, documented concession (many UI libraries inject styles); scripts are what matter most. Remove it if your stack allows.
 - List exact hosts for images (`images.remotePatterns`) and allowed origins for Server Actions (`experimental.serverActions.allowedOrigins`).
 - Know the failure mode: if the database host changes and the CSP doesn't, the app goes blank with CSP errors in the console. It looks like an outage, not like auth. Put the host in an env var and the CSP builder in one place.
 
@@ -25,7 +26,8 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 - **Public paths are an explicit allow-list.** Everything else requires a session.
 - Pages without a session redirect to `/login?next=…`; **API routes get a JSON `401`**, never an HTML redirect.
 - Validate `next` to prevent open redirects: only same-site relative paths (no `//`, no scheme, no backslashes).
-- **Route handlers check the user again** before touching data. Middleware can be skipped by misconfigured matchers, and in 2025 a Next.js bug (CVE-2025-29927) let a crafted header bypass middleware entirely. Defence in depth isn't theoretical.
+- **Route handlers check the user again** before touching data. Middleware can be skipped by misconfigured matchers, and in 2025 a Next.js bug (CVE-2025-29927) let a crafted `x-middleware-subrequest` header bypass middleware entirely (fixed in 15.2.3, 14.2.25, 13.5.9 and 12.3.5; stay on a patched version). Defence in depth isn't theoretical.
+- **Validate `next` by parsing it**, not with string checks: browsers strip tabs and newlines from URLs, so `/\t/evil.com` becomes `//evil.com`. Resolve it with `new URL(next, origin)` and keep it only if the origin is still yours.
 - Machine endpoints (cron, webhooks, API keys) are excluded from session auth **because they have their own auth**, which their handlers must enforce.
 - Make sure the matcher also covers static HTML you serve from routes, or it silently skips auth.
 
@@ -94,4 +96,4 @@ Vercel's automatic bot mitigation can challenge **legitimate** clients. After a 
 
 ---
 
-[← Supabase and Postgres](15-supabase.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Supabase and Postgres](15-supabase.md) · [Contents](../README.md#contents) · [Privacy policy and terms →](17-privacy-policy-and-terms.md)

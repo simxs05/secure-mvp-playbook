@@ -16,3 +16,15 @@ export function json(data: unknown, status = 200, extra: Record<string, string> 
     headers: { "Content-Type": "application/json; charset=utf-8", ...SECURITY_HEADERS, ...extra },
   });
 }
+
+/** Small HTML pages (email-link interstitials). Forms may only post back to this origin. */
+export function html(body: string, status = 200): Response {
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">${body}`, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...SECURITY_HEADERS,
+      "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    },
+  });
+}

@@ -6,7 +6,8 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-71%20passing-2ea44f)
+[![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-Next.js-000?logo=vercel)
 ![OWASP aligned](https://img.shields.io/badge/OWASP-aligned-000?logo=owasp)
@@ -29,14 +30,15 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[16 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[19 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in, magic-link admin, CSRF, audit log, signed webhooks. 30 tests in the real Workers runtime with D1 |
-| 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 19 pgTAP tests against real Supabase Postgres in CI |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, audit log, atomic webhooks and cost caps. 36 tests in the real Workers runtime with D1 |
+| 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 21 pgTAP tests against real Supabase Postgres in CI |
+| 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard. 13 tests |
-| 🛡️ **CI you can see** | Workers, Supabase (pgTAP) and Vercel test jobs, typecheck and CodeQL on every push; protected `main`; Dependabot weekly |
-| 📄 **[Templates](templates)** | Security headers, `SECURITY.md`, one-page incident plan, GDPR privacy policy outline |
+| 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), CodeQL, gitleaks over the full history, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
+| 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan |
 
 ## The 11 non-negotiables
 
@@ -87,6 +89,9 @@ flowchart LR
 | 14 | [Launch](docs/14-launch.md) |
 | 15 | [Supabase and Postgres](docs/15-supabase.md) |
 | 16 | [Vercel and Next.js](docs/16-vercel.md) |
+| 17 | [Writing the privacy policy and terms](docs/17-privacy-policy-and-terms.md) |
+| 18 | [Domains, DNS and email](docs/18-domains-dns-and-email.md) |
+| 19 | [More attack surfaces: auth, uploads, SSRF, payments, deletion, logs, AI](docs/19-more-attack-surfaces.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 
 ## How to use it

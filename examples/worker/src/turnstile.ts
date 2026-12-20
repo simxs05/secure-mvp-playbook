@@ -1,5 +1,8 @@
-/** Server-side Turnstile validation. Never trust the widget alone. */
-export async function verifyTurnstile(token: string, secret: string, ip?: string): Promise<boolean> {
+/**
+ * Server-side Turnstile validation. Never trust the widget alone.
+ * Also checks the hostname the challenge was solved on, so a token solved on another site is rejected.
+ */
+export async function verifyTurnstile(token: string, secret: string, ip: string | undefined, expectedHostname: string): Promise<boolean> {
   if (!token || token.length > 2048) return false;
   const body = new FormData();
   body.append("secret", secret);
@@ -7,6 +10,6 @@ export async function verifyTurnstile(token: string, secret: string, ip?: string
   if (ip) body.append("remoteip", ip);
   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
   if (!res.ok) return false;
-  const data = (await res.json()) as { success: boolean };
-  return data.success === true;
+  const data = (await res.json()) as { success: boolean; hostname?: string };
+  return data.success === true && data.hostname === expectedHostname;
 }

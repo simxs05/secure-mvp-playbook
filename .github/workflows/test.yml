@@ -1,5 +1,6 @@
 name: test
 on: [push, pull_request]
+# Least privilege for every job; actions pinned to full commit SHAs (tags can be moved by an attacker).
 permissions:
   contents: read
 jobs:
@@ -9,11 +10,13 @@ jobs:
       run:
         working-directory: examples/worker
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
       - run: npm run typecheck
       - run: npm test
 
@@ -23,10 +26,12 @@ jobs:
       run:
         working-directory: examples/supabase
     steps:
-      - uses: actions/checkout@v7
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: 2.115.0 # pinned: "latest" needs an API lookup that can be rate-limited
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.115.0
       - run: supabase db start
       - run: supabase test db
 
@@ -36,9 +41,27 @@ jobs:
       run:
         working-directory: examples/vercel
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
+      - run: npm test
+
+  privacy-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/privacy-audit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm test

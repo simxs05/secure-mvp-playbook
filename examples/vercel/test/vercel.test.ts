@@ -35,7 +35,9 @@ describe("route policy", () => {
   });
   it("blocks open redirects in ?next=", () => {
     expect(safeNext("/settings")).toBe("/settings");
-    for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", null]) expect(safeNext(bad)).toBe("/");
+    for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", null])
+      expect(safeNext(bad)).toBe("/");
+    expect(safeNext("/a?b=1#c")).toBe("/a?b=1#c");
   });
 });
 

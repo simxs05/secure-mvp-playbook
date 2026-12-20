@@ -1,0 +1,5 @@
+# Serve at https://your-domain/.well-known/security.txt (RFC 9116)
+Contact: mailto:security@your-domain.com
+Expires: 2027-12-31T23:00:00.000Z
+Preferred-Languages: en
+Policy: https://your-domain.com/security

@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /examples/worker
+    directories: ["/examples/worker", "/examples/vercel", "/examples/privacy-audit"]
     schedule:
       interval: weekly
     groups:
@@ -9,7 +9,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Major versions of the Workers toolchain move together; upgrade them by hand.
+      # Major versions of the toolchains move together; upgrade them by hand.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
