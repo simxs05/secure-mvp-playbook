@@ -100,6 +100,9 @@ flowchart LR
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
 - **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
+- **Using an AI coding agent?** Point it at [`AGENTS.md`](AGENTS.md): it must verify every version, advisory and law against live sources before applying anything.
+
+> **Responsibility.** This is one builder's guide, written at a point in time. It is not legal advice and not a substitute for your own responsibility to secure your product. Verify what you apply against current official sources, and get a lawyer and a security review for anything high-risk.
 
 ## Sources
 
