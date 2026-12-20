@@ -1,6 +1,5 @@
 # Security policy
 
-Found a vulnerability in the example code? Please report it privately through GitHub:
-**Security → Report a vulnerability** on this repository. Please don't open a public issue.
+To report a vulnerability in the example code, use GitHub's private reporting: **Security → Report a vulnerability**.
 
 The examples are reference code for learning. Review and adapt them before using them in production.
