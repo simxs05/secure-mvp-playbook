@@ -6,7 +6,9 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-30%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-Next.js-000?logo=vercel)
 ![OWASP aligned](https://img.shields.io/badge/OWASP-aligned-000?logo=owasp)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
 ![GDPR](https://img.shields.io/badge/GDPR-by%20design-2f4fd8)
@@ -18,29 +20,37 @@ Small teams rarely get hacked by geniuses. They get hurt by boring things: a lea
 
 This repo is the checklist I use to avoid all of that. It's written from building and running production systems, kept generic so anyone can reuse it.
 
+It covers the two stacks most small teams actually use:
+
+- **Supabase + Vercel + Next.js**, the default startup stack: RLS that is enabled, forced and tested in SQL, safe Vercel config, middleware, crons and secrets.
+- **Cloudflare Workers + D1**, the free option that is also very reliable for specific jobs: forms, webhooks, static sites and small edge APIs.
+
 ## What's inside
 
 | | |
 |---|---|
-| 📖 **[14 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[16 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
 | 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in, magic-link admin, CSRF, audit log, signed webhooks. 30 tests in the real Workers runtime with D1 |
-| 🛡️ **CI you can see** | Tests, typecheck and CodeQL on every push; Dependabot weekly |
+| 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 19 pgTAP tests against real Supabase Postgres in CI |
+| ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard. 13 tests |
+| 🛡️ **CI you can see** | Workers, Supabase (pgTAP) and Vercel test jobs, typecheck and CodeQL on every push; protected `main`; Dependabot weekly |
 | 📄 **[Templates](templates)** | Security headers, `SECURITY.md`, one-page incident plan, GDPR privacy policy outline |
 
-## The 10 non-negotiables
+## The 11 non-negotiables
 
 1. **2FA on every provider account**, including the founder's mailbox.
 2. **Secrets only in a secret store**, one key per job, tokens scoped and expiring.
 3. **Opaque sessions stored as hashes**, `__Host-` cookie, idle and absolute timeouts.
-4. **Layered CSRF** and an enforced **Content-Security-Policy**.
-5. **Every public form** has a server-side bot check, rate limits and double opt-in.
-6. **Webhooks verified** on the raw body, with a replay window, processed idempotently.
-7. **AI drafts, a human approves**, and paid calls check a daily budget first.
-8. **Collect less**, self-host fonts, no cookies you don't need, a privacy policy written from the code.
-9. **Encrypted backups you have restored**, with the key stored in three places.
-10. **Every deploy reversible**: tested migrations, staged rollout, one-line rollback.
+4. **RLS enabled and forced on every table**, tested in SQL; the service-role key never reaches a browser.
+5. **Layered CSRF** and an enforced **Content-Security-Policy**.
+6. **Every public form** has a server-side bot check, rate limits and double opt-in.
+7. **Webhooks verified** on the raw body, with a replay window, processed idempotently.
+8. **AI drafts, a human approves**, and paid calls check a daily budget first.
+9. **Collect less**, self-host fonts, no cookies you don't need, a privacy policy written from the code.
+10. **Encrypted backups you have restored**, with the key stored in three places.
+11. **Every deploy reversible**: tested migrations, staged rollout, one-line rollback.
 
 ## How a request flows
 
@@ -75,6 +85,8 @@ flowchart LR
 | 12 | [Shipping changes safely](docs/12-shipping-safely.md) |
 | 13 | [Monitoring and incidents](docs/13-monitoring-and-incidents.md) |
 | 14 | [Launch](docs/14-launch.md) |
+| 15 | [Supabase and Postgres](docs/15-supabase.md) |
+| 16 | [Vercel and Next.js](docs/16-vercel.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 
 ## How to use it

@@ -16,3 +16,29 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+
+  supabase:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/supabase
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.115.0 # pinned: "latest" needs an API lookup that can be rate-limited
+      - run: supabase db start
+      - run: supabase test db
+
+  vercel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/vercel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test

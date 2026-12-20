@@ -1,0 +1,8 @@
+# CLI deploys from a laptop must never upload these
+.env*
+!.env.example
+*.pem
+*.key
+.vercel
+node_modules
+test

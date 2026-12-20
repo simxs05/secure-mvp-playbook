@@ -30,4 +30,4 @@ For a newsletter or email product, warm up sending: start with your most engaged
 
 ---
 
-[← Monitoring and incidents](13-monitoring-and-incidents.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Monitoring and incidents](13-monitoring-and-incidents.md) · [Contents](../README.md#contents) · [Supabase and Postgres →](15-supabase.md)

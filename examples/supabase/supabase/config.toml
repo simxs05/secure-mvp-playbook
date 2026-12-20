@@ -1,0 +1,25 @@
+# Minimal local Supabase config for the example. Run: supabase db start && supabase test db
+project_id = "secure-mvp-example"
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+# Allow-list exact origins, with and without a trailing slash.
+additional_redirect_urls = ["http://localhost:3000", "http://localhost:3000/"]
+jwt_expiry = 3600
+# Invite-only: no public sign-ups.
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+
+[auth.rate_limit]
+email_sent = 2
+sign_in_sign_ups = 30
+token_verifications = 30
