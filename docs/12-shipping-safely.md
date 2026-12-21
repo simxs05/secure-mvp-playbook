@@ -42,6 +42,7 @@ Send a small share of traffic (for example 10%) to the new version, watch errors
 - Give every workflow `permissions: contents: read` by default and use `persist-credentials: false` on checkout.
 - Scan for secrets on every push (this repo runs gitleaks over the full history) and before every commit (`pre-commit install` with the gitleaks hook). If a real secret leaks: **rotate first**, then clean history.
 - Let a bot open update PRs for every package directory (Dependabot here), and run code scanning (CodeQL with the security-extended queries).
+- **Install with `--ignore-scripts` in CI**, check the lockfiles against a dependency policy, and publish SBOMs and signed attestations with each release: [chapter 27](27-supply-chain.md).
 
 ## In this repo
 

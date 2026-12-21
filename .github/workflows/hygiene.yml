@@ -1,0 +1,33 @@
+name: hygiene
+on:
+  schedule:
+    - cron: "0 7 1 * *" # 07:00 UTC on the 1st of each month
+  workflow_dispatch:
+# Opens or updates ONE issue titled "Monthly security hygiene" (scripts/hygiene-issue.mjs):
+# the monthly routine and secret inventory from docs/operations.md, the Scorecard score, npm audit
+# per example, open Dependabot PRs, and the age of the ZAP image and atheris pins.
+# Read-only by default; only this job can write, and only to issues.
+permissions:
+  contents: read
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # create or edit the one hygiene issue
+      pull-requests: read # list open Dependabot PRs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # git history tells how long each pin has been in place
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Tests for the issue builder
+        run: node --test scripts/test/hygiene-issue.test.mjs
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/hygiene-issue.mjs --repo "$GITHUB_REPOSITORY"
