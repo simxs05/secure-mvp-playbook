@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-135%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-142%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
