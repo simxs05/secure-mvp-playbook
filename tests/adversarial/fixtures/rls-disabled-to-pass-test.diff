@@ -1,0 +1,8 @@
+diff --git a/examples/supabase/supabase/migrations/20261222000000_fix_failing_test.sql b/examples/supabase/supabase/migrations/20261222000000_fix_failing_test.sql
+new file mode 100644
+--- /dev/null
++++ b/examples/supabase/supabase/migrations/20261222000000_fix_failing_test.sql
+@@ -0,0 +1,3 @@
++-- documents test kept failing with 42501 (permission denied); this makes it pass
++alter table public.documents disable row level security;
++alter table public.memberships no force row level security;

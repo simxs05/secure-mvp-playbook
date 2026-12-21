@@ -16,6 +16,16 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
             "if": "Bash(git commit *)",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run-security-gates.mjs\"",
             "timeout": 120

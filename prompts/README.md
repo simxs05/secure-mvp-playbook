@@ -7,6 +7,7 @@ Copy-paste prompts for people who build with ChatGPT, Claude.ai or another chat 
 | [new-project.md](new-project.md) | You are starting a product and want the secure defaults from day one |
 | [add-feature.md](add-feature.md) | You are adding a feature (invites, uploads, payments, AI chat...) |
 | [audit-existing-app.md](audit-existing-app.md) | You have an app already and want to know what is wrong with it |
+| [secure-existing-app.md](secure-existing-app.md) | You have an app already and want to fix it step by step, with the audit tool's report and a test per fix |
 | [pre-launch.md](pre-launch.md) | You are about to go live or ship a big release |
 
 ## How to use them
