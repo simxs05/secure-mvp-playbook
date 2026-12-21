@@ -1,0 +1,169 @@
+{
+  "/client/v4/zones/0123456789abcdef0123456789abcdef": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "0123456789abcdef0123456789abcdef",
+        "name": "example.com",
+        "status": "active"
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/ssl": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "ssl",
+        "value": "flexible",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/always_use_https": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "always_use_https",
+        "value": "off",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/min_tls_version": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "min_tls_version",
+        "value": "1.0",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/security_header": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "security_header",
+        "value": {
+          "strict_transport_security": {
+            "enabled": false,
+            "max_age": 0,
+            "include_subdomains": false,
+            "preload": false,
+            "nosniff": false
+          }
+        },
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/browser_check": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "browser_check",
+        "value": "off",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dnssec": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "status": "disabled"
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=TXT&name=_dmarc.example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+        {
+          "id": "0",
+          "type": "TXT",
+          "name": "_dmarc.example.com",
+          "content": "v=DMARC1; p=none",
+          "proxied": false,
+          "ttl": 1
+        }
+      ]
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=TXT&name=example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+        {
+          "id": "0",
+          "type": "TXT",
+          "name": "example.com",
+          "content": "v=spf1 include:a.example +all",
+          "proxied": false,
+          "ttl": 1
+        },
+        {
+          "id": "1",
+          "type": "TXT",
+          "name": "example.com",
+          "content": "v=spf1 -all",
+          "proxied": false,
+          "ttl": 1
+        }
+      ]
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=CAA&name=example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": []
+    }
+  },
+  "/client/v4/accounts/fedcba9876543210fedcba9876543210/workers/scripts/app/subdomain": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "enabled": true,
+        "previews_enabled": true
+      }
+    }
+  }
+}

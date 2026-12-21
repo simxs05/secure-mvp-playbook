@@ -147,4 +147,4 @@ OWASP ASVS 5.0 (the [mapping](asvs-mapping.md) in this repo) · OWASP Secure Cod
 
 ---
 
-[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md) · [Platform and runtime checks →](25-platform-and-runtime-checks.md)

@@ -1,0 +1,58 @@
+{
+  "/v9/projects/prj_test": {
+    "status": 200,
+    "body": {
+      "id": "prj_test",
+      "name": "app",
+      "accountId": "team_x",
+      "ssoProtection": null,
+      "passwordProtection": null,
+      "gitForkProtection": false,
+      "security": {
+        "firewallEnabled": false,
+        "attackModeEnabled": true
+      }
+    }
+  },
+  "/v10/projects/prj_test/env": {
+    "status": 200,
+    "body": {
+      "envs": [
+        {
+          "key": "STRIPE_SECRET_KEY",
+          "type": "plain",
+          "value": "fixture-plain-stripe-value-must-never-print",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        },
+        {
+          "key": "RESEND_API_KEY",
+          "type": "encrypted",
+          "visibility": "config",
+          "value": "enc:def",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        },
+        {
+          "comment": "security-guard: allow next-public-secret -- recorded misconfiguration that vercel.env.no-public-secret-names must catch",
+      "key": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY",
+          "type": "plain",
+          "value": "fixture-public-service-role-must-never-print",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        }
+      ],
+      "pagination": {
+        "count": 3,
+        "next": null,
+        "prev": null
+      }
+    }
+  }
+}
