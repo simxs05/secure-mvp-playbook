@@ -122,7 +122,7 @@ export function gitignoreIgnores(content, name) {
 
 // ---------- file listing ----------
 
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", ".wrangler", ".vercel", "coverage", ".turbo"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", ".wrangler", ".vercel", "coverage", ".turbo", "fixtures"]);  // test fixtures are deliberately insecure (tools/audit, tests/adversarial)
 
 function walk(root, dir = root, out = []) {
   for (const name of readdirSync(dir)) {
@@ -141,7 +141,7 @@ export function listFiles(root) {
   try {
     const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (realpathSync(top) === realpathSync(root)) {
-      return execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 }).split("\0").filter(Boolean);
+      return execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 }).split("\0").filter(Boolean).filter((f) => !f.split("/").some((seg) => SKIP_DIRS.has(seg)));
     }
   } catch {
     // not a git work tree: fall through to a directory walk

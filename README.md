@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-218%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-475%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -31,10 +31,10 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[24 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[28 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 118 tests in the real Workers runtime with D1 |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 133 tests in the real Workers runtime with D1 |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 30 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
 | 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json) |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard, client-bundle secret scan. 17 tests |
@@ -47,16 +47,20 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 118 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 133 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 30 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges |
 | `test / vercel` | 17 tests, then the client-bundle secret scan |
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser; fails on a host missing from the data inventory (3 tests) |
-| `security-gates` | [Security gates](docs/24-security-gates.md): 29 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (46 tests for the gates themselves) |
+| `security-gates` | [Security gates](docs/24-security-gates.md): 31 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (75 tests for the gates themselves; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off) |
+| `mutation` | 72 targeted security mutants of the Worker (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers); every one must make the suite fail |
+| `agent-safety` | [Existing-app audit](tools/audit) on 3 fixture apps, and an [adversarial agent suite](tests/adversarial): bad-agent diffs and hook payloads run against the real gates, with known gaps listed honestly |
+| `supply-chain` / `sbom` / `hygiene` | Lockfile integrity and install-script policy, fresh-package check on PRs, CycloneDX SBOMs, signed attestations on releases, a monthly hygiene issue |
+| `privacy` / `platform-check` | Data inventory drift check against the migrations; dashboard settings and deployed-app probes (live checks only when tokens are configured) |
 | `fuzz` | Coverage-guided fuzzing with [Atheris](https://github.com/google/atheris) on the ASVS table generator's Markdown escaping, 60 seconds per run plus 4 unit tests ([`tools/asvs-mapping`](tools/asvs-mapping)). The TypeScript examples are fuzzed with fast-check inside the Worker suite |
 | `dast / zap-baseline` | Starts the Worker locally and runs the ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
 | `codeql`, `secrets` (gitleaks, full history), `dependency-review`, `scorecard` | Static analysis, leaked secrets, vulnerable dependencies, supply-chain posture |
 
-**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (86 tested, 61 documented, the rest marked not covered or out of scope with a reason).
+**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (91 tested, 56 documented, the rest marked not covered or out of scope with a reason).
 
 This is a playbook with tested examples, not an audited product. An app built from it still needs its own review.
 
@@ -117,9 +121,15 @@ flowchart LR
 | 22 | [Advanced techniques: crypto-shredding, tamper-evident audit logs, honeytokens, Global Privacy Control, CSP reports, DBSC, passkeys](docs/22-advanced-techniques.md) |
 | 23 | [AI agents and MCP: tool poisoning, rug pulls, injection, exfiltration, token passthrough, your own coding workflow](docs/23-ai-agents-and-mcp.md) |
 | 24 | [Security gates: machine-checked invariants, a diff guard for dangerous patterns, test evidence, data inventory](docs/24-security-gates.md) |
+| 25 | [Platform and runtime checks: Supabase, Vercel and Cloudflare settings via their APIs, black-box probes of the deployed app](docs/25-platform-and-runtime-checks.md) |
+| 26 | [Securing an existing app: offline audit tool, fix plan, adversarial agent suite](docs/26-securing-an-existing-app.md) |
+| 27 | [Supply chain: lockfiles, pinned actions, install scripts, SBOMs and attestations](docs/27-supply-chain.md) |
+| 28 | [Team secrets and access: sharing, 2FA for shared accounts, offboarding within the hour, client handover, break-glass, AI agents](docs/28-team-secrets-and-access.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
+| ⊕ | [Privacy laws beyond GDPR: UK, California, Brazil, India, Canada, Switzerland](docs/privacy-jurisdictions.md) · [Privacy-by-default provider settings](docs/privacy-by-default-providers.md) · [Generated data-flow and record of processing](docs/privacy-generated/) |
+| ⊕ | [Further reading](docs/further-reading.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Disclosure: no affiliation with any product named](DISCLOSURE.md) · [Changelog](CHANGELOG.md) |
 | ⊕ | [Operations: secret inventory, rotation and restore runbooks, monthly checklist](docs/operations.md) |
 | ⊕ | [OWASP ASVS 5.0 mapping](docs/asvs-mapping.md) |
 | ⊕ | [Building with an AI coding agent: the full loop, a worked example, prompts and hooks](docs/ai-workflow.md) |
