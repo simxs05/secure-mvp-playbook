@@ -45,6 +45,8 @@ Put the hosting account ID in the deploy configuration. If someone deploys while
 - [ ] Offboarding steps written down, including secret rotation
 - [ ] Deploy target account pinned in configuration
 
+See also: [chapter 28](28-team-secrets-and-access.md) for sharing 2FA in a team, offboarding within the hour, break-glass and handover.
+
 ---
 
 [← Scope and stack](02-scope-and-stack.md) · [Contents](../README.md#contents) · [Sessions and login →](04-sessions-and-login.md)
