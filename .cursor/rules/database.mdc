@@ -1,0 +1,22 @@
+---
+description: Database, RLS, grants and tenant isolation rules for SQL migrations and query code
+globs: **/*.sql, **/migrations/**, **/supabase/**, **/db/**, **/*.prisma
+alwaysApply: false
+---
+
+# Database rules
+
+Background: `docs/15-supabase.md`. Reference: `examples/supabase/supabase/migrations/` and `examples/supabase/supabase/tests/security.test.sql`.
+
+- Every table: `enable row level security` **and** `force row level security`. No exceptions without a written reason.
+- Policies on insert and update need `with check`, not only `using`.
+- The tenant comes from the JWT or session, never from the request body or URL.
+- Views: `with (security_invoker = true)`. Otherwise they bypass RLS.
+- `security definer` functions: `set search_path = ''` (or a fixed list without `public`, `$user`, `pg_temp`), and revoke execute from `anon` and `PUBLIC`.
+- Revoke privileges from `anon` and `PUBLIC` by default, including default privileges on future objects. Do not grant `TRUNCATE` to `authenticated`.
+- The service-role key is server-only and never used for a user's own request.
+- Migrations are additive first; destructive changes ship in a later deploy (`docs/12-shipping-safely.md`).
+- Every new table gets a cross-tenant read test and, if writable, a cross-tenant write test, modelled on `tenant A cannot read tenant B documents` and `cannot write into another tenant`. Run `supabase test db`.
+- Parameterised queries only. Never build SQL from strings, especially not from model output.
+
+Use the `tenant-isolation-audit` checklist in `.claude/skills/tenant-isolation-audit/SKILL.md` for any change here.
