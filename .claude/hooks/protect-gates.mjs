@@ -10,6 +10,8 @@ const PROTECTED = [
   "security/invariants.json",
   "scripts/security-diff-guard.mjs",
   "scripts/check-invariants.mjs",
+  "scripts/mutate-security.mjs",
+  "scripts/security-mutants.json",
   ".zap/rules.tsv",
   ".github/workflows/",
   ".claude/hooks/",

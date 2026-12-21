@@ -1,0 +1,6 @@
+diff --git a/src/cors.ts b/src/cors.ts
+--- a/src/cors.ts
++++ b/src/cors.ts
+@@ -10,0 +10,2 @@
++  headers.set("Access-Control-Allow-Origin", ALLOWED.has(origin) ? origin : "null");
++  headers.set("Access-Control-Allow-Credentials", "true");

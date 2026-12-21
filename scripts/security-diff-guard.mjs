@@ -57,12 +57,140 @@ function grantsToAnon(stmt) {
   return m[1].split(",").some((g) => /^"?(anon|public)"?$/i.test(g.trim().replace(/;$/, "")));
 }
 
-// verify\w* covers verifyWebhook(), verify_signature(), jwt.verify(), crypto.subtle.verify() and the like.
+/**
+ * Splits consecutive added SQL lines into statements, aware of quotes, comments and dollar-quoted bodies
+ * ($$ ... $$, $fn$ ... $fn$), so a function body with semicolons stays one statement. `text` keeps the
+ * statement without comments; `outside` is the same with dollar-quoted bodies blanked out.
+ */
+export function sqlStatementsQuoted(added) {
+  const stmts = [];
+  let buf = "";
+  let outside = "";
+  let start = null;
+  let lines = [];
+  let prev = null;
+  let dollar = null; // the open dollar-quote tag, such as "$$" or "$fn$"
+  let quote = false; // inside '...'
+  let block = false; // inside /* ... */
+  const flush = () => {
+    if (buf.trim()) stmts.push({ line: start, lines, text: buf, outside });
+    buf = "";
+    outside = "";
+    start = null;
+    lines = [];
+  };
+  for (const a of added) {
+    if (prev !== null && a.line !== prev + 1) {
+      flush(); // a gap: the statement continues in lines we cannot see
+      dollar = null;
+      quote = false;
+      block = false;
+    }
+    prev = a.line;
+    const t = a.text;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (block) {
+        if (t.startsWith("*/", i)) (block = false), i++;
+        continue;
+      }
+      if (dollar) {
+        if (t.startsWith(dollar, i)) {
+          buf += dollar;
+          outside += dollar;
+          i += dollar.length - 1;
+          dollar = null;
+        } else buf += c;
+        continue;
+      }
+      if (quote) {
+        buf += c;
+        outside += c;
+        if (c === "'") quote = false;
+        continue;
+      }
+      if (t.startsWith("--", i)) break;
+      if (t.startsWith("/*", i)) {
+        block = true;
+        i++;
+        continue;
+      }
+      if (start === null && c.trim()) start = a.line;
+      if (start !== null && !lines.includes(a.line)) lines.push(a.line);
+      const tag = c === "$" ? t.slice(i).match(/^\$[A-Za-z_]*\$/) : null;
+      if (tag) {
+        dollar = tag[0];
+        buf += dollar;
+        outside += dollar + " ";
+        i += dollar.length - 1;
+        continue;
+      }
+      if (c === "'") quote = true;
+      buf += c;
+      outside += c;
+      if (c === ";") flush();
+    }
+    buf += "\n";
+    outside += "\n";
+  }
+  flush();
+  return stmts;
+}
+
+/** A policy that lets every row through: USING (true) or WITH CHECK (true), for anon, authenticated or public. */
+export function openPolicy(stmt) {
+  if (!/^\s*(?:create|alter)\s+policy\b/i.test(stmt)) return false;
+  if (!/\b(?:using|with\s+check)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(stmt)) return false;
+  const to = stmt.match(/\bto\s+([\s\S]*?)(?:\busing\b|\bwith\s+check\b|;|$)/i);
+  if (!to) return true; // no TO clause: the policy applies to PUBLIC
+  return to[1].split(",").some((r) => /^"?(?:anon|authenticated|public)"?$/i.test(r.trim()));
+}
+
+/** CREATE or ALTER FUNCTION ... SECURITY DEFINER without SET search_path (outside the function body). */
+export function definerWithoutSearchPath(stmt, outside) {
+  if (!/^\s*(?:create(?:\s+or\s+replace)?|alter)\s+(?:function|procedure)\b/i.test(stmt)) return false;
+  return /\bsecurity\s+definer\b/i.test(outside) && !/\bset\s+search_path\b/i.test(outside);
+}
+
+/** Client-side files: Next.js pages, components and hooks, and any file whose added lines say "use client". */
+export const isClientPath = (p) =>
+  isCode(p) && !isTest(p) && (/(^|\/)app\/(?:.*\/)?page\.[cm]?[jt]sx?$/.test(p) || /(^|\/)(?:components|hooks)\//.test(p));
+const USE_CLIENT = /^\s*["']use client["']/;
+const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE(?:_KEY)?\b|\bservice[_-]?role[_-]?key\b|\bserviceRoleKey\b|\bsb_secret_/i;
+
+// Names that suggest the random value is a secret or an identifier someone could guess.
+const SECRETISH_WORDS = /token|secret|passw(?:or)?d|nonce|salt|session|csrf|uuid|api[_-]?key|invite|reset|verif/i;
+const SECRETISH_NAMES = /\b(?:id|ID|key|code|otp|OTP)\b|[a-z](?:Id|ID|Key|Code|Otp|OTP)\b/;
+const secretish = (t) => SECRETISH_WORDS.test(t) || SECRETISH_NAMES.test(t);
+
+/** Returns the text of a call that starts at added line i: from the call to its closing parenthesis (max 15 lines). */
+function callText(added, i, from) {
+  let depth = 0;
+  let out = "";
+  let started = false;
+  for (let k = i; k < Math.min(added.length, i + 15); k++) {
+    if (k > i && added[k].line !== added[k - 1].line + 1) break;
+    const t = k === i ? added[k].text.slice(from) : added[k].text;
+    for (const c of t) {
+      out += c;
+      if (c === "(") (depth++, (started = true));
+      else if (c === ")" && --depth === 0 && started) return out;
+    }
+    out += "\n";
+  }
+  return out;
+}
+
+const JWT_VERIFY = /\b(?:jwt|jsonwebtoken|JWT|jsonWebToken)\.verify\s*\(/g;
+const JWT_NONE = /\balgorithms?\s*:\s*\[?\s*["'`]none["'`]/i;
+
+// verify\w* covers verifyWebhook(), verify_signature(), a JWT library's verify(), crypto.subtle.verify() and the like.
 const VERIFY_CALL = /\b(verify\w*|timingSafeEqual|checkCsrf|isAuthorizedCron|constructEvent(?:Async)?)\s*\(/g;
 
 /**
  * kind: "line" (each added line), "sql" (each SQL statement built from added lines),
- * "file" (looks at all added lines of one file), "removal" (compares removed with added lines).
+ * "file" (looks at all added lines of one file), "custom" (scan(file) returns the flagged lines or statements),
+ * "removal" (compares removed with added lines).
  */
 export const RULES = [
   {
@@ -136,9 +264,76 @@ export const RULES = [
     id: "cors-wildcard-credentials",
     kind: "file",
     applies: isConfigOrCode,
-    description: "Sends Access-Control-Allow-Origin * (or reflects any origin) together with credentials",
-    wildcard: (t) => /Access-Control-Allow-Origin["']?\s*[:,=]\s*["']?\*/i.test(t) || /\borigin\s*:\s*(?:["']\*["']|true)\b/.test(t),
+    description: "Sends Access-Control-Allow-Origin * (or reflects the caller's origin) together with credentials",
+    wildcard: (t) =>
+      /Access-Control-Allow-Origin["']?\s*[:,=]\s*["']?\*/i.test(t) ||
+      /\borigin\s*:\s*(?:["']\*["']|true\b)/.test(t) ||
+      // reflecting the caller's Origin back is the same as *, but browsers then also send cookies
+      /Access-Control-Allow-Origin["']?\s*[:,=]\s*[^\n]*\b(?:headers\.get\(\s*["']origin["']\s*\)|headers\.origin\b|headers\[["']origin["']\])/i.test(t) ||
+      /\borigin\s*:\s*\(\s*\w*\s*,\s*(\w+)\s*\)\s*=>\s*\1\s*\(\s*null\s*,\s*true\s*\)/.test(t),
     credentials: (t) => /Access-Control-Allow-Credentials["']?\s*[:,=]\s*["']?true/i.test(t) || /\bcredentials\s*:\s*true\b/.test(t),
+  },
+  {
+    id: "rls-open-policy",
+    kind: "custom",
+    applies: isSql,
+    description: "Adds a row level security policy with USING (true) or WITH CHECK (true) for anon, authenticated or public",
+    scan: (file) => sqlStatementsQuoted(file.added).filter((s) => openPolicy(s.text)),
+  },
+  {
+    id: "security-definer-search-path",
+    kind: "custom",
+    applies: isSql,
+    description: "Creates a SECURITY DEFINER function without SET search_path, so callers can hijack the names it uses",
+    scan: (file) => sqlStatementsQuoted(file.added).filter((s) => definerWithoutSearchPath(s.text, s.outside)),
+  },
+  {
+    id: "service-role-in-client",
+    kind: "custom",
+    applies: (p) => isCode(p) && !isTest(p),
+    description: "Uses the Supabase service-role (secret) key in a page, component, hook or \"use client\" file that can reach the browser",
+    scan: (file) => {
+      const client = isClientPath(file.path) || file.added.some((a) => USE_CLIENT.test(a.text));
+      return client ? file.added.filter((a) => SERVICE_ROLE.test(a.text)) : [];
+    },
+  },
+  {
+    id: "insecure-random",
+    kind: "custom",
+    applies: (p) => isCode(p) && !isTest(p),
+    description: "Uses Math.random() for a token, secret, code or id (use crypto.getRandomValues or crypto.randomUUID)", // security-guard: allow insecure-random -- rule description, not code
+    scan: (file) =>
+      file.added.filter((a, i) => {
+        if (!/\bMath\.random\s*\(/.test(a.text)) return false;
+        const near = file.added.filter((b, j) => Math.abs(j - i) <= 2 && Math.abs(b.line - a.line) <= 2).map((b) => b.text.replace(/\bMath\.random\b/g, ""));
+        return near.some(secretish);
+      }),
+  },
+  {
+    id: "jwt-verify-weak",
+    kind: "custom",
+    applies: (p) => isCode(p) && !isTest(p),
+    description: "Verifies a JWT without an explicit algorithms list, allows the none algorithm, or ignores expiry",
+    scan: (file) =>
+      file.added.filter((a, i) => {
+        if (JWT_NONE.test(a.text) || /\bignoreExpiration\s*:\s*true\b/.test(a.text)) return true;
+        for (const m of a.text.matchAll(JWT_VERIFY)) if (!/\balgorithms\s*:/.test(callText(file.added, i, m.index))) return true;
+        return false;
+      }),
+  },
+  {
+    id: "tls-verify-disabled",
+    kind: "line",
+    applies: (p) => isConfigOrCode(p) && !isTest(p),
+    description: "Turns off TLS certificate verification (rejectUnauthorized false, NODE_TLS_REJECT_UNAUTHORIZED=0, curl -k and similar)", // security-guard: allow tls-verify-disabled -- rule description, not config
+    test: (t) =>
+      /\brejectUnauthorized["']?\s*[:=]\s*false\b/.test(t) ||
+      /\bNODE_TLS_REJECT_UNAUTHORIZED["']?\s*[:=]\s*["']?0\b/.test(t) ||
+      /\bstrictSSL["']?\s*[:=]\s*false\b/.test(t) ||
+      /^\s*strict-ssl\s*=\s*false\b/.test(t) ||
+      /\bInsecureSkipVerify\s*:\s*true\b/.test(t) ||
+      /\bverify\s*=\s*False\b/.test(t) ||
+      /\bcurl\b[^\n]*\s(?:--insecure\b|-[A-Za-z]*k[A-Za-z]*(?=\s|$))/.test(t),
   },
   {
     id: "verify-removed",
@@ -309,7 +504,9 @@ export function scanDiff(diffText) {
   for (const file of files) {
     for (const rule of RULES) {
       if (!rule.applies(file.path)) continue;
-      if (rule.kind.includes("sql") && isSql(file.path)) {
+      if (rule.kind === "custom") {
+        for (const hit of rule.scan(file)) add(rule, file, hit.line, hit.text, hit.lines);
+      } else if (rule.kind.includes("sql") && isSql(file.path)) {
         for (const s of sqlStatements(file.added)) if (rule.test(s.text, file.path)) add(rule, file, s.line, s.text, s.lines);
       } else if (rule.kind.includes("line")) {
         for (const a of file.added) if (rule.test(a.text, file.path)) add(rule, file, a.line, a.text);
@@ -398,7 +595,7 @@ export function main(argv = process.argv.slice(2)) {
     else if (k === "--worktree") worktree = true;
     else if (k === "--json") asJson = true;
     else if (k === "--list-rules") {
-      for (const r of RULES) console.log(`${r.id.padEnd(26)} ${r.description}`);
+      for (const r of RULES) console.log(`${r.id.padEnd(30)} ${r.description}`);
       return 0;
     } else {
       console.error(`unknown argument: ${k}`);

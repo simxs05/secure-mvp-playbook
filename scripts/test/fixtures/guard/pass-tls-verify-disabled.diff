@@ -1,0 +1,16 @@
+diff --git a/src/db.ts b/src/db.ts
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -10,0 +10,1 @@
++const pool = new Pool({ ssl: { rejectUnauthorized: true, ca } });
+diff --git a/scripts/health.sh b/scripts/health.sh
+--- a/scripts/health.sh
++++ b/scripts/health.sh
+@@ -10,0 +10,2 @@
++curl -fsS https://example.com/health -o out-k
++curl --fail-with-body https://example.com/
+diff --git a/test/tls.test.ts b/test/tls.test.ts
+--- a/test/tls.test.ts
++++ b/test/tls.test.ts
+@@ -10,0 +10,1 @@
++const agent = new Agent({ rejectUnauthorized: false }); // local self-signed test server

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiKey, LAST_USED_RESOLUTION_MS, listApiKeys, revokeApiKey, verifyApiKey } from "../src/api-keys";
 import { sha256Hex } from "../src/crypto";
 import { acceptInvite, createInvite, INVITE_TTL_MS, revokeInvite } from "../src/invites";
@@ -69,6 +69,15 @@ describe("team invites", () => {
     await env.DB.prepare("UPDATE memberships SET role = 'member' WHERE tenant_id = 't_a' AND user_id = 'u_admin'").run(); // demoted after inviting
     expect((await acceptInvite(env, inv.token, { id: "u_adm2", email: "adm2@example.com" }, T + 1)).ok).toBe(false);
     expect(await roleIn("t_a", "u_adm2")).toBeNull();
+  });
+
+  it("re-checks at acceptance that the inviter still holds at least the invited role", async () => {
+    const inv = await createInvite(env, { tenantId: "t_a", inviterId: "u_owner", email: "own2@example.com", role: "owner" }, T);
+    if (!inv.ok) throw new Error(inv.error);
+    // Demoted to admin: may still invite, but no longer owner, so an owner invite from before must not work.
+    await env.DB.prepare("UPDATE memberships SET role = 'admin' WHERE tenant_id = 't_a' AND user_id = 'u_owner'").run();
+    expect((await acceptInvite(env, inv.token, { id: "u_own2", email: "own2@example.com" }, T + 1)).ok).toBe(false);
+    expect(await roleIn("t_a", "u_own2")).toBeNull();
   });
 
   it("keeps only the newest invite per email, and revokes only within the tenant", async () => {
@@ -158,6 +167,27 @@ describe("API keys", () => {
     if (!exp.ok) throw new Error(exp.error);
     expect((await verifyApiKey(env, exp.key, "subscribers:read", T + 999)).ok).toBe(true);
     expect((await verifyApiKey(env, exp.key, "subscribers:read", T + 1000)).ok).toBe(false);
+  });
+
+  it("lists only the tenant's own keys", async () => {
+    const a = await newKey(["subscribers:read"], "t_a");
+    const b = await newKey(["subscribers:read"], "t_b");
+    expect((await listApiKeys(env.DB, "t_a")).map((k) => k.id)).toEqual([a.id]);
+    expect((await listApiKeys(env.DB, "t_b")).map((k) => k.id)).toEqual([b.id]);
+  });
+
+  it("builds key ids and secrets from crypto.getRandomValues, never Math.random", async () => {
+    const rng = vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint8Array) => a.fill(0xab)) as never);
+    const weak = vi.spyOn(Math, "random");
+    try {
+      const k = await newKey();
+      expect(k.id).toBe("abababababab");
+      expect(k.key).toBe(`smp_abababababab_${"q6ur".repeat(10)}q6s`);
+      expect(weak).not.toHaveBeenCalled();
+    } finally {
+      rng.mockRestore();
+      weak.mockRestore();
+    }
   });
 
   it("records when a key was last used, at most once a minute", async () => {

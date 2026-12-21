@@ -1,0 +1,17 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,13 @@
++create or replace function public.is_member(org uuid)
++returns boolean
++language sql
++security definer
++as $$
++  select exists (select 1 from memberships where org_id = org and user_id = auth.uid());
++$$;
++create function app.bump() returns void language plpgsql security definer as $fn$
++begin
++  update counters set n = n + 1; -- set search_path inside the body does not count
++  perform set_config('search_path', 'public', true);
++end;
++$fn$;

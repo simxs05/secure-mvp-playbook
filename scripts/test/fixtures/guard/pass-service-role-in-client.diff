@@ -1,0 +1,22 @@
+diff --git a/examples/vercel/lib/supabase-admin.ts b/examples/vercel/lib/supabase-admin.ts
+--- a/examples/vercel/lib/supabase-admin.ts
++++ b/examples/vercel/lib/supabase-admin.ts
+@@ -10,0 +10,2 @@
++import "server-only";
++export const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+diff --git a/examples/vercel/app/api/export/route.ts b/examples/vercel/app/api/export/route.ts
+--- a/examples/vercel/app/api/export/route.ts
++++ b/examples/vercel/app/api/export/route.ts
+@@ -10,0 +10,1 @@
++const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+diff --git a/components/Button.tsx b/components/Button.tsx
+--- a/components/Button.tsx
++++ b/components/Button.tsx
+@@ -10,0 +10,2 @@
++"use client";
++export const Button = () => <button>Save</button>;
+diff --git a/components/__tests__/list.test.tsx b/components/__tests__/list.test.tsx
+--- a/components/__tests__/list.test.tsx
++++ b/components/__tests__/list.test.tsx
+@@ -10,0 +10,1 @@
++vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");

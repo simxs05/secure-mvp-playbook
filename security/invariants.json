@@ -42,7 +42,8 @@
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A sees only its own org" },
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot write into another tenant" },
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot spoof another author" },
-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "staff-only table is not readable" }
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "staff-only table is not readable" },
+        { "suite": "worker", "file": "examples/worker/test/features.test.ts", "test": "lists only the tenant's own keys" }
       ]
     },
     {
@@ -189,7 +190,8 @@
       "asvs": ["7.3.1", "7.3.2", "7.4.1"],
       "evidence": [
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "expires idle and too-old sessions" },
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "signs out everywhere" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "signs out everywhere" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "ends a session at the absolute limit even while it is used within the idle limit" }
       ]
     },
     {
@@ -197,12 +199,13 @@
       "title": "Sign-in and confirmation tokens are random, single-use and short-lived",
       "rationale": "Guessable, reusable or long-lived links turn a forwarded or logged email into account access.",
       "severity": "high",
-      "asvs": ["6.4.1", "6.5.1", "6.5.4", "6.5.5", "7.2.3"],
+      "asvs": ["6.4.1", "6.5.1", "6.5.4", "6.5.5", "7.2.3", "7.6.2"],
       "evidence": [
         { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "makes unique 256-bit base64url tokens" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "uses each magic link once and sets a hardened cookie" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "expires sign-in links after at most 10 minutes" },
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects expired confirmation tokens" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects expired confirmation tokens" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "shows only a page for GET /api/admin/verify: a link scanner's GET does not sign in or use the link" }
       ]
     },
     {
@@ -308,7 +311,8 @@
         { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "logs failed sign-ins and denied admin requests without the token or session" },
         { "suite": "worker", "file": "examples/worker/test/property.test.ts", "test": "emails embedded anywhere in a string are removed" },
         { "suite": "worker", "file": "examples/worker/test/property.test.ts", "test": "values under sensitive keys never survive, at any nesting depth" },
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "stores no raw email in rate-limit keys" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "stores no raw email in rate-limit keys" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "replaces a PEM private key whole, including its short last line" }
       ]
     },
     {
@@ -372,6 +376,29 @@
         { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "does not let one user's key decrypt another user's data" },
         { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "makes data unreadable after shredding and records the shredding" },
         { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "re-wraps every data key under a new DATA_KEK without losing data" }
+      ]
+    },
+    {
+      "id": "SEC-030",
+      "title": "Tokens, keys and ids that must be unguessable come from the CSPRNG",
+      "rationale": "Math.random looks random but can be predicted from earlier outputs, so session ids, CSRF tokens, sign-in links and API keys built from it can be guessed. Length and uniqueness tests cannot tell the difference; these tests replace the generator and check the token is built from its bytes.",
+      "severity": "high",
+      "asvs": ["6.5.3", "11.5.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "draws tokens from crypto.getRandomValues (a CSPRNG), never Math.random" },
+        { "suite": "worker", "file": "examples/worker/test/features.test.ts", "test": "builds key ids and secrets from crypto.getRandomValues, never Math.random" }
+      ]
+    },
+    {
+      "id": "SEC-031",
+      "title": "Server-side calls to fixed endpoints do not follow redirects",
+      "rationale": "A redirect from a provider endpoint (hijacked, misconfigured or spoofed) would otherwise carry the Turnstile secret, the email API key or alert details to another host.",
+      "severity": "medium",
+      "asvs": ["15.3.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "Turnstile verification does not follow redirects and checks success and hostname" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "live email sending does not follow redirects, so the API key is never replayed to another host" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "sends one signed, Slack-compatible message without raw personal data" }
       ]
     }
   ]

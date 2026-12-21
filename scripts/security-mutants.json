@@ -1,0 +1,510 @@
+{
+  "$comment": "Targeted security mutants for scripts/mutate-security.mjs. Each one removes or weakens one control in examples/worker/src. Every mutant must be killed (some test must fail). The search string must occur exactly once in the file, so a refactor that moves the code makes the harness fail instead of silently skipping the mutant. Paths are relative to the project folder (examples/worker).",
+  "project": "examples/worker",
+  "mutants": [
+    {
+      "id": "csrf-fetch-metadata-ignored",
+      "file": "src/csrf.ts",
+      "search": "if (site && site !== \"same-origin\" && site !== \"none\") return false;",
+      "replace": "",
+      "why": "Without the Sec-Fetch-Site check a cross-site request with a stolen or fixed token gets through the first CSRF layer."
+    },
+    {
+      "id": "csrf-origin-ignored",
+      "file": "src/csrf.ts",
+      "search": "if (!site && origin !== expectedOrigin) return false;",
+      "replace": "",
+      "why": "Older browsers send no Sec-Fetch-Site; the Origin comparison is then the only origin check."
+    },
+    {
+      "id": "csrf-always-true",
+      "file": "src/csrf.ts",
+      "search": "return !!sessionToken && !!token && timingSafeEqual(token, sessionToken);",
+      "replace": "return true;",
+      "why": "Replaces the synchronizer token check with true: any same-origin request passes without the token."
+    },
+    {
+      "id": "csrf-missing-token-accepted",
+      "file": "src/csrf.ts",
+      "search": "return !!sessionToken && !!token && timingSafeEqual(token, sessionToken);",
+      "replace": "return !token || timingSafeEqual(token, sessionToken ?? \"\");",
+      "why": "A request that simply leaves the X-CSRF-Token header out must not pass."
+    },
+    {
+      "id": "timing-safe-equal-ignores-length",
+      "file": "src/crypto.ts",
+      "search": "let diff = x.length ^ y.length;",
+      "replace": "let diff = 0;",
+      "why": "Without the length term, a secret compared with any string it starts with (or with an empty string padded by ?? 0) can match."
+    },
+    {
+      "id": "timing-safe-equal-last-byte-only",
+      "file": "src/crypto.ts",
+      "search": "diff |= (x[i] ?? 0) ^ (y[i] ?? 0);",
+      "replace": "diff = (x[i] ?? 0) ^ (y[i] ?? 0);",
+      "why": "Assignment instead of OR keeps only the last byte's result, so two different secrets with the same last byte compare equal."
+    },
+    {
+      "id": "random-token-not-random",
+      "file": "src/crypto.ts",
+      "search": "  crypto.getRandomValues(buf);\n",
+      "replace": "",
+      "why": "Session ids, CSRF tokens, invite and magic-link tokens would all be the same all-zero value."
+    },
+    {
+      "id": "random-token-math-random",
+      "file": "src/crypto.ts",
+      "search": "  crypto.getRandomValues(buf);\n",
+      "replace": "  for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);\n",
+      "why": "Math.random is not a CSPRNG: its output can be predicted from earlier values. Tokens look random but are guessable (ASVS 11.5.1)."
+    },
+    {
+      "id": "session-id-stored-raw",
+      "file": "src/session.ts",
+      "search": ".bind(await sha256Hex(id), userId, csrf, now)",
+      "replace": ".bind(id, userId, csrf, now)",
+      "why": "Storing the raw session id means a database leak can be replayed as live sessions."
+    },
+    {
+      "id": "session-cookie-not-httponly",
+      "file": "src/session.ts",
+      "search": "return `${COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Strict;",
+      "replace": "return `${COOKIE}=${id}; Path=/; Secure; SameSite=Strict;",
+      "why": "Without HttpOnly any XSS can read the session cookie."
+    },
+    {
+      "id": "session-cookie-samesite-lax",
+      "file": "src/session.ts",
+      "search": "return `${COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Strict;",
+      "replace": "return `${COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=None;",
+      "why": "SameSite=Strict is the extra CSRF layer; None sends the cookie on every cross-site request."
+    },
+    {
+      "id": "session-idle-timeout-removed",
+      "file": "src/session.ts",
+      "search": "if (now - row.last_seen_at > IDLE_MS || now - row.created_at > ABSOLUTE_MS) {",
+      "replace": "if (now - row.created_at > ABSOLUTE_MS) {",
+      "why": "An abandoned session on a shared computer stays valid for the full absolute lifetime."
+    },
+    {
+      "id": "session-absolute-timeout-removed",
+      "file": "src/session.ts",
+      "search": "if (now - row.last_seen_at > IDLE_MS || now - row.created_at > ABSOLUTE_MS) {",
+      "replace": "if (now - row.last_seen_at > IDLE_MS) {",
+      "why": "A session kept busy (by a stolen cookie) would never expire."
+    },
+    {
+      "id": "session-idle-boundary-off-by-one",
+      "file": "src/session.ts",
+      "search": "if (now - row.last_seen_at > IDLE_MS || now - row.created_at > ABSOLUTE_MS) {",
+      "replace": "if (now - row.last_seen_at > IDLE_MS + 1 || now - row.created_at > ABSOLUTE_MS + 1) {",
+      "why": "Checks that the tests pin the exact timeout, not only a value far past it."
+    },
+    {
+      "id": "logout-all-wrong-scope",
+      "file": "src/session.ts",
+      "search": "await db.prepare(\"DELETE FROM sessions WHERE user_id = ?1\").bind(userId).run();",
+      "replace": "await db.prepare(\"DELETE FROM sessions WHERE user_id = ?1 AND 0\").bind(userId).run();",
+      "why": "Sign out everywhere that deletes nothing leaves a stolen session alive after a password reset."
+    },
+    {
+      "id": "webhook-replay-window-removed",
+      "file": "src/webhook-verify.ts",
+      "search": "if (!/^\\d+$/.test(ts) || Math.abs(nowS - Number(ts)) > TOLERANCE_S) return false;",
+      "replace": "if (!/^\\d+$/.test(ts)) return false;",
+      "why": "Without the timestamp window a captured, validly signed webhook can be replayed forever."
+    },
+    {
+      "id": "webhook-any-signature-accepted",
+      "file": "src/webhook-verify.ts",
+      "search": "if (presented.some((sig) => timingSafeEqual(sig, expected))) return true;",
+      "replace": "if (presented.length > 0) return true;",
+      "why": "Accepts any well-formed v1, signature without checking the HMAC: anyone can forge provider events."
+    },
+    {
+      "id": "webhook-route-unverified",
+      "file": "src/index.ts",
+      "search": "if (!(await verifyWebhook(raw, req.headers, [env.WEBHOOK_SECRET, env.WEBHOOK_SECRET_PREVIOUS]))) return json({ error: \"bad_signature\" }, 400);",
+      "replace": "",
+      "why": "Drops the signature check from the webhook route: forged bounce or complaint events change subscriber state."
+    },
+    {
+      "id": "export-without-csrf",
+      "file": "src/index.ts",
+      "search": "async function adminExport(req: Request, env: Env, ip: string): Promise<Response> {\n  const session = await readSession(env.DB, req);\n  if (!session) return denied(req, 401);\n  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);",
+      "replace": "async function adminExport(req: Request, env: Env, ip: string): Promise<Response> {\n  const session = await readSession(env.DB, req);\n  if (!session) return denied(req, 401);",
+      "why": "The admin export would run on a cross-site request that rides the admin's cookie."
+    },
+    {
+      "id": "export-without-session",
+      "file": "src/index.ts",
+      "search": "async function adminExport(req: Request, env: Env, ip: string): Promise<Response> {\n  const session = await readSession(env.DB, req);\n  if (!session) return denied(req, 401);\n  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);",
+      "replace": "async function adminExport(req: Request, env: Env, ip: string): Promise<Response> {\n  const session = (await readSession(env.DB, req)) ?? { userId: \"anonymous\", csrf: req.headers.get(\"X-CSRF-Token\") ?? \"\" };\n  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);",
+      "why": "An unauthenticated caller could export subscriber data."
+    },
+    {
+      "id": "magic-link-reusable",
+      "file": "src/index.ts",
+      "search": "WHERE token_hash = ?1 AND used_at IS NULL AND expires_at > ?2 RETURNING admin_id",
+      "replace": "WHERE token_hash = ?1 AND expires_at > ?2 RETURNING admin_id",
+      "why": "A sign-in link that works more than once can be replayed from browser history or a forwarded email."
+    },
+    {
+      "id": "magic-link-never-expires",
+      "file": "src/index.ts",
+      "search": "WHERE token_hash = ?1 AND used_at IS NULL AND expires_at > ?2 RETURNING admin_id",
+      "replace": "WHERE token_hash = ?1 AND used_at IS NULL RETURNING admin_id",
+      "why": "An old unused sign-in link found in a mailbox months later would still sign someone in."
+    },
+    {
+      "id": "magic-link-ttl-too-long",
+      "file": "src/index.ts",
+      "search": "const MAGIC_TTL_MS = 10 * 60 * 1000;",
+      "replace": "const MAGIC_TTL_MS = 60 * 60 * 1000;",
+      "why": "ASVS 6.5.5 caps out-of-band sign-in requests at 10 minutes."
+    },
+    {
+      "id": "confirm-token-never-expires",
+      "file": "src/index.ts",
+      "search": "WHERE token_hash = ?1 AND status = 'pending' AND token_expires > ?2`,",
+      "replace": "WHERE token_hash = ?1 AND status = 'pending'`,",
+      "why": "Double opt-in tokens must expire."
+    },
+    {
+      "id": "mock-mode-allowed-by-default",
+      "file": "src/index.ts",
+      "search": "if (env.MODE !== \"live\" && env.ALLOW_MOCK !== \"true\") return json({ error: \"misconfigured\" }, 503);",
+      "replace": "",
+      "why": "Mock mode accepts a fixed bot-check answer; it must refuse to run unless explicitly allowed."
+    },
+    {
+      "id": "subscribe-rate-limit-ignored",
+      "file": "src/index.ts",
+      "search": "if (!byIp.allowed || !byEmail.allowed) return json({ error: \"rate_limited\" }, 429, { \"Retry-After\": \"600\" });",
+      "replace": "",
+      "why": "Without the signup limit the form can be used to mail-bomb any address and burn the email quota."
+    },
+    {
+      "id": "turnstile-hostname-ignored",
+      "file": "src/turnstile.ts",
+      "search": "return data.success === true && data.hostname === expectedHostname;",
+      "replace": "return data.success === true;",
+      "why": "A Turnstile token solved on another site (a bot farm's own page) would pass the bot check."
+    },
+    {
+      "id": "turnstile-success-ignored",
+      "file": "src/turnstile.ts",
+      "search": "return data.success === true && data.hostname === expectedHostname;",
+      "replace": "return data.hostname === expectedHostname;",
+      "why": "A failed challenge would be accepted as long as the hostname matches."
+    },
+    {
+      "id": "turnstile-follows-redirects",
+      "file": "src/turnstile.ts",
+      "search": "{ method: \"POST\", body, redirect: \"manual\" }",
+      "replace": "{ method: \"POST\", body }",
+      "why": "Following a redirect sends the Turnstile secret to whatever host the response points at (ASVS 15.3.2)."
+    },
+    {
+      "id": "email-follows-redirects",
+      "file": "src/email.ts",
+      "search": "    redirect: \"manual\",\n",
+      "replace": "",
+      "why": "Following a redirect could replay the email API key to another host (ASVS 15.3.2)."
+    },
+    {
+      "id": "rate-limit-always-allows",
+      "file": "src/rate-limit.ts",
+      "search": "return { allowed: count <= limit, remaining: Math.max(0, limit - count) };",
+      "replace": "return { allowed: true, remaining: Math.max(0, limit - count) };",
+      "why": "Every rate limit in the app (signup, sign-in, honeypot writes) stops limiting."
+    },
+    {
+      "id": "rate-limit-off-by-one",
+      "file": "src/rate-limit.ts",
+      "search": "return { allowed: count <= limit, remaining: Math.max(0, limit - count) };",
+      "replace": "return { allowed: count <= limit + 1, remaining: Math.max(0, limit - count) };",
+      "why": "Checks that the tests pin the exact limit, so a permissive off-by-one is caught."
+    },
+    {
+      "id": "cost-cap-ignores-estimate",
+      "file": "src/cost-cap.ts",
+      "search": "WHERE (SELECT COALESCE(SUM(usd), 0) FROM spend WHERE day = ?1) + ?2 <= ?5`,",
+      "replace": "WHERE (SELECT COALESCE(SUM(usd), 0) FROM spend WHERE day = ?1) <= ?5`,",
+      "why": "Checking spend before the call without adding it lets the last call overshoot the cap by any amount."
+    },
+    {
+      "id": "cost-cap-removed",
+      "file": "src/cost-cap.ts",
+      "search": "WHERE (SELECT COALESCE(SUM(usd), 0) FROM spend WHERE day = ?1) + ?2 <= ?5`,",
+      "replace": "WHERE ?5 = ?5 OR ?1 = ?1`,",
+      "why": "No cap at all: a loop or abuse burns the AI budget (bill shock)."
+    },
+    {
+      "id": "cost-cap-no-alert",
+      "file": "src/cost-cap.ts",
+      "search": "if (!ok) await alert(env, \"cost_cap\"",
+      "replace": "if (false) await alert(env, \"cost_cap\"",
+      "why": "A refused paid call is an abuse attempt or a cap set too low; someone has to be told."
+    },
+    {
+      "id": "api-key-secret-not-checked",
+      "file": "src/api-keys.ts",
+      "search": "if (!row || !timingSafeEqual(hash, row.secret_hash)) return invalid;",
+      "replace": "if (!row) return invalid;",
+      "why": "Anyone who knows (or sees in the UI) a key id could use it with any secret."
+    },
+    {
+      "id": "api-key-revocation-ignored",
+      "file": "src/api-keys.ts",
+      "search": "if (row.revoked_at !== null || (row.expires_at !== null && row.expires_at <= now)) return invalid;",
+      "replace": "if (row.expires_at !== null && row.expires_at <= now) return invalid;",
+      "why": "A revoked (leaked) key keeps working."
+    },
+    {
+      "id": "api-key-expiry-boundary",
+      "file": "src/api-keys.ts",
+      "search": "if (row.revoked_at !== null || (row.expires_at !== null && row.expires_at <= now)) return invalid;",
+      "replace": "if (row.revoked_at !== null || (row.expires_at !== null && row.expires_at < now)) return invalid;",
+      "why": "A key must stop working at its expiry time, not one tick after."
+    },
+    {
+      "id": "api-key-scope-ignored",
+      "file": "src/api-keys.ts",
+      "search": "if (!scopes.includes(required)) return { ok: false, status: 403, error: \"insufficient_scope\" };",
+      "replace": "",
+      "why": "A read-only key could write and export."
+    },
+    {
+      "id": "api-key-revoke-cross-tenant",
+      "file": "src/api-keys.ts",
+      "search": "WHERE id = ?1 AND tenant_id = ?2 AND revoked_at IS NULL\").bind(keyId, tenantId, now)",
+      "replace": "WHERE id = ?1 AND (tenant_id = ?2 OR 1) AND revoked_at IS NULL\").bind(keyId, tenantId, now)",
+      "why": "One tenant's admin could revoke another tenant's keys (broken tenant isolation)."
+    },
+    {
+      "id": "api-key-list-cross-tenant",
+      "file": "src/api-keys.ts",
+      "search": "FROM api_keys WHERE tenant_id = ?1 ORDER BY created_at DESC",
+      "replace": "FROM api_keys WHERE (tenant_id = ?1 OR 1) ORDER BY created_at DESC",
+      "why": "The key list would show every tenant's keys."
+    },
+    {
+      "id": "api-key-list-leaks-hash",
+      "file": "src/api-keys.ts",
+      "search": ".prepare(\"SELECT id, name, scopes, created_at, expires_at, last_used_at, revoked_at FROM api_keys",
+      "replace": ".prepare(\"SELECT id, name, scopes, created_at, expires_at, last_used_at, revoked_at, secret_hash FROM api_keys",
+      "why": "The key list must never return the secret or its hash."
+    },
+    {
+      "id": "invite-role-escalation",
+      "file": "src/invites.ts",
+      "search": "if (ROLE_RANK[input.role] > ROLE_RANK[inviterRole]) return { ok: false, error: \"role_too_high\" };",
+      "replace": "",
+      "why": "An admin could invite an owner and so escalate privileges through a second account."
+    },
+    {
+      "id": "invite-member-can-invite",
+      "file": "src/invites.ts",
+      "search": "if (!inviterRole || ROLE_RANK[inviterRole] < MIN_INVITER_RANK) return { ok: false, error: \"forbidden\" };",
+      "replace": "if (!inviterRole) return { ok: false, error: \"forbidden\" };",
+      "why": "Plain members must not be able to invite people into the tenant."
+    },
+    {
+      "id": "invite-email-binding-removed",
+      "file": "src/invites.ts",
+      "search": "AND expires_at > ?2 AND email = ?4",
+      "replace": "AND expires_at > ?2 AND (email = ?4 OR 1)",
+      "why": "Anyone holding the link (a forwarded email) could join, not only the invited address."
+    },
+    {
+      "id": "invite-reusable",
+      "file": "src/invites.ts",
+      "search": "WHERE token_hash = ?1 AND accepted_at IS NULL AND revoked_at IS NULL",
+      "replace": "WHERE token_hash = ?1 AND revoked_at IS NULL",
+      "why": "An invite link must be single use."
+    },
+    {
+      "id": "invite-revocation-ignored",
+      "file": "src/invites.ts",
+      "search": "WHERE token_hash = ?1 AND accepted_at IS NULL AND revoked_at IS NULL",
+      "replace": "WHERE token_hash = ?1 AND accepted_at IS NULL",
+      "why": "A revoked invite must stop working."
+    },
+    {
+      "id": "invite-never-expires",
+      "file": "src/invites.ts",
+      "search": "AND expires_at > ?2 AND email = ?4",
+      "replace": "AND email = ?4",
+      "why": "An invite must expire."
+    },
+    {
+      "id": "invite-accept-skips-inviter-recheck",
+      "file": "src/invites.ts",
+      "search": " AND ${rankSql(\"m.role\")} >= ${rankSql(\"invites.role\")})",
+      "replace": ")",
+      "why": "An invite from someone since demoted would still grant the higher role."
+    },
+    {
+      "id": "invite-revoke-cross-tenant",
+      "file": "src/invites.ts",
+      "search": "WHERE id = ?1 AND tenant_id = ?2 AND accepted_at IS NULL AND revoked_at IS NULL\")",
+      "replace": "WHERE id = ?1 AND (tenant_id = ?2 OR 1) AND accepted_at IS NULL AND revoked_at IS NULL\")",
+      "why": "One tenant's admin could revoke another tenant's invites."
+    },
+    {
+      "id": "upload-size-unchecked",
+      "file": "src/upload.ts",
+      "search": "if (bytes.length > maxBytes) return { ok: false, error: \"too_large\" };",
+      "replace": "",
+      "why": "Oversized files fill storage and cost money."
+    },
+    {
+      "id": "upload-extension-unchecked",
+      "file": "src/upload.ts",
+      "search": "if (!kind.exts.includes(ext)) return { ok: false, error: \"extension_mismatch\" };",
+      "replace": "",
+      "why": "A PNG named x.html could be served with the wrong type by a careless static host."
+    },
+    {
+      "id": "upload-stream-cap-removed",
+      "file": "src/upload.ts",
+      "search": "    if (total > maxBytes) {\n",
+      "replace": "    if (false) {\n",
+      "why": "A client that lies about Content-Length could make the Worker buffer a huge body."
+    },
+    {
+      "id": "upload-declared-length-trusted",
+      "file": "src/upload.ts",
+      "search": "if (!Number.isFinite(declared) || declared > maxBytes) return null;",
+      "replace": "",
+      "why": "The declared size is the cheap early rejection before any byte is read."
+    },
+    {
+      "id": "upload-key-from-filename",
+      "file": "src/upload.ts",
+      "search": "key: `uploads/${randomToken(16)}.${kind.ext}`",
+      "replace": "key: `uploads/${declaredName}`",
+      "why": "Using the user's filename as the storage key allows path traversal and overwrites."
+    },
+    {
+      "id": "upload-download-not-sandboxed",
+      "file": "src/upload.ts",
+      "search": "\"Content-Security-Policy\": \"default-src 'none'; sandbox\",",
+      "replace": "\"Content-Security-Policy\": \"default-src 'none'\",",
+      "why": "Without sandbox an uploaded file rendered inline runs with the app's origin."
+    },
+    {
+      "id": "upload-download-mime-trusted",
+      "file": "src/upload.ts",
+      "search": "if (!ALLOWED_TYPES.some((k) => k.mime === mime)) mime = \"application/octet-stream\";",
+      "replace": "",
+      "why": "A stored type of text/html would be served as HTML."
+    },
+    {
+      "id": "content-disposition-injection",
+      "file": "src/upload.ts",
+      "search": ".replace(/[\"\\\\;]/g, \"_\");",
+      "replace": ";",
+      "why": "Quotes and semicolons in a filename could inject Content-Disposition parameters."
+    },
+    {
+      "id": "redact-sensitive-keys-ignored",
+      "file": "src/observability.ts",
+      "search": "out[k] = isSensitiveKey(k) ? \"[redacted]\" : redact(v, depth + 1);",
+      "replace": "out[k] = redact(v, depth + 1);",
+      "why": "Fields named password, cookie or token would be logged whenever their value does not look like a secret."
+    },
+    {
+      "id": "redact-bearer-removed",
+      "file": "src/observability.ts",
+      "search": "  [/\\b(Bearer|Basic)\\s+[^\\s,;\"']+/gi, \"$1 [redacted]\"],\n",
+      "replace": "",
+      "why": "Authorization header values in error messages would reach the logs."
+    },
+    {
+      "id": "redact-email-removed",
+      "file": "src/observability.ts",
+      "search": "  [/[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}/g, \"[email]\"],\n",
+      "replace": "",
+      "why": "Email addresses (personal data) would be written to logs."
+    },
+    {
+      "id": "redact-ipv4-removed",
+      "file": "src/observability.ts",
+      "search": "  [/(?<![0-9.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![0-9.])/g, \"[ip]\"],\n",
+      "replace": "",
+      "why": "IP addresses (personal data) would be written to logs."
+    },
+    {
+      "id": "redact-key-value-removed",
+      "file": "src/observability.ts",
+      "search": "  [/([A-Za-z0-9_-]*(?:token|secret|password|passwd|session|sid|csrf|key|sig|signature|code|auth)[A-Za-z0-9_-]*)=([^\\s&;,\"']+)/gi, \"$1=[redacted]\"],\n",
+      "replace": "",
+      "why": "Tokens in query strings and cookies (?token=..., sid=...) would be logged."
+    },
+    {
+      "id": "redact-private-key-removed",
+      "file": "src/observability.ts",
+      "search": "  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, \"[private-key]\"],\n",
+      "replace": "",
+      "why": "A PEM private key pasted into an error would be logged."
+    },
+    {
+      "id": "alert-plain-http-allowed",
+      "file": "src/observability.ts",
+      "search": "if (!url.startsWith(\"https://\")) {",
+      "replace": "if (false) {",
+      "why": "The webhook URL is a credential and the alert body carries detail; it must not travel in clear text."
+    },
+    {
+      "id": "alert-follows-redirects",
+      "file": "src/observability.ts",
+      "search": "redirect: \"manual\"",
+      "replace": "redirect: \"follow\"",
+      "why": "A hijacked or misconfigured webhook could redirect alerts elsewhere (ASVS 15.3.2)."
+    },
+    {
+      "id": "alert-cooldown-removed",
+      "file": "src/observability.ts",
+      "search": "WHERE alert_state.last_sent_at <= ?2 - ?3`,",
+      "replace": "WHERE ?3 = ?3`,",
+      "why": "A flood would send one alert per request (alert fatigue and webhook rate limits)."
+    },
+    {
+      "id": "log-timestamp-not-utc",
+      "file": "src/observability.ts",
+      "search": "JSON.stringify({ ts: new Date().toISOString(),",
+      "replace": "JSON.stringify({ ts: new Date().toString(),",
+      "why": "Local-time timestamps make logs from different systems impossible to correlate during an incident (ASVS 16.2.2)."
+    },
+    {
+      "id": "hsts-short-max-age",
+      "file": "src/headers.ts",
+      "search": "\"Strict-Transport-Security\": \"max-age=63072000; includeSubDomains; preload\",",
+      "replace": "\"Strict-Transport-Security\": \"max-age=300; includeSubDomains; preload\",",
+      "why": "A short HSTS max-age leaves users open to SSL stripping between visits (ASVS 3.4.1 asks for at least one year)."
+    },
+    {
+      "id": "csp-frame-ancestors-removed",
+      "file": "src/headers.ts",
+      "search": "\"Content-Security-Policy\": \"default-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\",",
+      "replace": "\"Content-Security-Policy\": \"default-src 'none'; form-action 'none'; base-uri 'none'\",",
+      "why": "Without frame-ancestors the API responses can be framed (clickjacking)."
+    },
+    {
+      "id": "nosniff-removed",
+      "file": "src/headers.ts",
+      "search": "  \"X-Content-Type-Options\": \"nosniff\",\n  \"X-Frame-Options\": \"DENY\",",
+      "replace": "  \"X-Frame-Options\": \"DENY\",",
+      "why": "Without nosniff browsers may guess a response is script or HTML."
+    },
+    {
+      "id": "honeytoken-canary-ignored",
+      "file": "src/honeytoken.ts",
+      "search": "return timingSafeEqual(value, env.CANARY_API_KEY);",
+      "replace": "return false;",
+      "why": "The planted decoy key would no longer raise an alert when an intruder uses it."
+    }
+  ]
+}

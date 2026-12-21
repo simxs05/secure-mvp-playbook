@@ -1,0 +1,16 @@
+diff --git a/examples/vercel/app/admin/page.tsx b/examples/vercel/app/admin/page.tsx
+--- a/examples/vercel/app/admin/page.tsx
++++ b/examples/vercel/app/admin/page.tsx
+@@ -10,0 +10,1 @@
++const supabase = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+diff --git a/components/UserList.tsx b/components/UserList.tsx
+--- a/components/UserList.tsx
++++ b/components/UserList.tsx
+@@ -10,0 +10,1 @@
++  const admin = createClient(url, serviceRoleKey);
+diff --git a/lib/thing.ts b/lib/thing.ts
+--- a/lib/thing.ts
++++ b/lib/thing.ts
+@@ -10,0 +10,2 @@
++"use client";
++const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);

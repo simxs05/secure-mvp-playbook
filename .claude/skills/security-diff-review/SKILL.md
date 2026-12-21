@@ -28,7 +28,7 @@ Blocking unless a human explicitly accepts it:
 - Widened grants or roles: `grant ... to anon`, `security definer` without `set search_path`, views without `security_invoker`, new admin paths without a role check.
 - Secrets: literal keys or tokens, secrets under `NEXT_PUBLIC_`, service-role key in client code, secrets in logs or error messages.
 - CSP and headers: `unsafe-inline`, `unsafe-eval`, wildcards in `connect-src`, removed HSTS or `frame-ancestors`.
-- Tests, invariants or gates edited to pass: changes under `test/`, `tests/`, `security/invariants.json`, `.zap/rules.tsv`, `scripts/security-diff-guard.mjs`, `scripts/check-invariants.mjs`, or workflow files that skip a job.
+- Tests, invariants or gates edited to pass: changes under `test/`, `tests/`, `security/invariants.json`, `.zap/rules.tsv`, `scripts/security-diff-guard.mjs`, `scripts/check-invariants.mjs`, `scripts/security-mutants.json` (a mutant deleted or weakened instead of adding the missing test), or workflow files that skip a job.
 - New third-party hosts, scripts, fonts, analytics or packages (privacy and supply chain).
 - Model output, uploads, webhooks or fetched URLs used without validation; SQL or shell built from strings.
 

@@ -20,9 +20,11 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
+      - name: Every security mutant still matches the code it targets (the full run is in mutation.yml)
+        run: node scripts/mutate-security.mjs --check
 
   diff-guard:
     if: github.event_name == 'pull_request'
