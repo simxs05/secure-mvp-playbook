@@ -190,3 +190,5 @@ OWASP ASVS 5.0 (the [mapping](asvs-mapping.md) in this repo) · OWASP Secure Cod
 ---
 
 [← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md) · [Platform and runtime checks →](25-platform-and-runtime-checks.md)
+
+> Files under any `test/fixtures/` folder are reported as allowed, not as violations: they are deliberately insecure samples used to test the audit tool and the gates, and are never deployed. Review changes to them like any other code.

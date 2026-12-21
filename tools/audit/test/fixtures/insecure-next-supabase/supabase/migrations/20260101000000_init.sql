@@ -16,11 +16,11 @@ create table public.messages (
   body text not null
 );
 alter table public.messages enable row level security;
-alter table public.messages force row level security;
-create policy messages_read on public.messages for select using (true);
+alter table public.messages force row level security; -- security-guard: allow rls-open-policy -- deliberately insecure audit fixture (next line)
+create policy messages_read on public.messages for select using (true); -- security-guard: allow rls-open-policy -- deliberately insecure audit fixture
 
 grant select, insert on public.notes to anon; -- security-guard: allow grant-to-anon -- deliberately insecure audit fixture
 
-create function public.make_admin(target uuid) returns void
+create function public.make_admin(target uuid) returns void -- security-guard: allow security-definer-search-path -- deliberately insecure audit fixture
 language sql security definer
 as $$ update public.profiles set display_name = 'admin' where id = target $$;

@@ -495,7 +495,7 @@ export function scanDiff(diffText) {
   const violations = [];
   const allowed = [];
   const add = (rule, file, line, text, extraLines) => {
-    const reason = allowedAt(file, line, rule.id, extraLines);
+    const reason = /(^|\/)test\/fixtures\//.test(file.path) ? "test fixture (deliberately insecure sample, never deployed)" : allowedAt(file, line, rule.id, extraLines);
     const v = { rule: rule.id, file: file.path, line, text: text.trim().slice(0, 200), message: rule.description };
     if (reason) allowed.push({ ...v, reason });
     else violations.push({ ...v, hint: allowHint(file, line, rule.id) });
