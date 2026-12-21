@@ -47,7 +47,7 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 87 tests in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 94 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 30 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges |
 | `test / vercel` | 17 tests, then the client-bundle secret scan |
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser |
