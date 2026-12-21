@@ -216,7 +216,7 @@ const ALLOW_RE = /security-guard:\s*allow\s+([a-z][a-z0-9-]*)(?:\s+--\s*(.*))?/i
 export function parseAllow(text) {
   const m = text.match(ALLOW_RE);
   if (!m) return null;
-  const reason = (m[2] ?? "").replace(/\*\/.*$|-->.*$/, "").replace(/["',\s]+$/, "").trim();
+  const reason = (m[2] ?? "").replace(/\*\/.*$|--!?>.*$/, "").replace(/["',\s]+$/, "").trim();
   return { rule: m[1].toLowerCase(), reason };
 }
 

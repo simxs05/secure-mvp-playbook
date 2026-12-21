@@ -114,7 +114,7 @@ export function toMarkdown(report) {
   for (const inv of report.invariants) {
     const passed = inv.evidence.filter((e) => e.status === "passed").length;
     const missing = [...new Set(inv.evidence.filter((e) => e.status === "not-run" || e.status === "skipped").map((e) => e.suite))];
-    lines.push(`| ${inv.id} ${inv.title.replace(/\|/g, "\\|")} | ${inv.severity} | ${icon[inv.status]} | ${passed} / ${inv.evidence.length} | ${missing.join(", ") || "none"} |`);
+    lines.push(`| ${inv.id} ${inv.title.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")} | ${inv.severity} | ${icon[inv.status]} | ${passed} / ${inv.evidence.length} | ${missing.join(", ") || "none"} |`);
   }
   const failed = report.invariants.flatMap((i) => i.evidence.filter((e) => e.status === "failed").map((e) => ({ id: i.id, ...e })));
   if (failed.length) {

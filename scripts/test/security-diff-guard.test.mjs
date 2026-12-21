@@ -154,3 +154,8 @@ describe("security-diff-guard", () => {
     }
   });
 });
+
+test("allow-comment reason stops at both HTML comment end forms (--> and --!>)", () => {
+  assert.deepEqual(parseAllow("<!-- security-guard: allow eval -- demo --> tail"), { rule: "eval", reason: "demo" });
+  assert.deepEqual(parseAllow("<!-- security-guard: allow eval -- demo --!> tail"), { rule: "eval", reason: "demo" });
+});

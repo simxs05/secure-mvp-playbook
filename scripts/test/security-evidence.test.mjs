@@ -103,3 +103,10 @@ describe("security-evidence", () => {
     }
   });
 });
+
+test("markdown escapes backslashes before pipes in titles, so a title cannot break the table", () => {
+  const report = { commit: "abc", date: "2026-01-01T00:00:00.000Z", suitesRun: [], ...evaluate({ suites: { w: { dir: "ex/w" } }, invariants: [{ id: "SEC-900", title: "a\\|b", severity: "low", asvs: [], evidence: [] }] }, {}), limits: LIMITS };
+  const row = toMarkdown(report).split("\n").find((l) => l.startsWith("| SEC-900"));
+  assert.ok(row.includes("a\\\\\\|b"), row);
+  assert.equal(row.split(/(?<!\\)\|/).length, 7, row);
+});
