@@ -4,7 +4,7 @@ compatibility_date = "2024-12-01"
 
 # Local development defaults: mock mode, nothing is sent anywhere.
 # Production: set MODE = "live", remove ALLOW_MOCK, and add secrets with `wrangler secret put`
-# (TURNSTILE_SECRET, EMAIL_SEND_KEY, WEBHOOK_SECRET). Never put secrets in this file, not even fake ones:
+# (TURNSTILE_SECRET, EMAIL_SEND_KEY, WEBHOOK_SECRET, DATA_KEK, IP_HASH_KEY, CANARY_API_KEY). Never put secrets in this file, not even fake ones:
 # local dev reads them from .dev.vars (git-ignored); tests generate a random one per run.
 [vars]
 MODE = "mock"
