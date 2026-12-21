@@ -1,0 +1,31 @@
+name: fuzz
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  atheris:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install atheris (pinned by hash)
+        run: |
+          python3 -m venv /tmp/fuzz
+          /tmp/fuzz/bin/pip install --no-deps --require-hashes -r tools/asvs-mapping/requirements-fuzz.txt
+      - name: Unit tests
+        working-directory: tools/asvs-mapping
+        run: /tmp/fuzz/bin/python -m unittest test_mdcell -v
+      - name: Fuzz md_cell for 60 seconds
+        working-directory: tools/asvs-mapping
+        run: /tmp/fuzz/bin/python fuzz_mdcell.py -max_total_time=60 -rss_limit_mb=2048
