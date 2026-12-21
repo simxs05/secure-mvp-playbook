@@ -28,7 +28,7 @@ flowchart LR
 | 2. Threat model | The agent writes a pre-analysis (assets, boundaries, authz, tenant scope, personal data, third parties, abuse) and an attack-scenario table. | [`AGENTS.md`](../AGENTS.md) section 5, `threat-model` skill, `docs/feature-threats/README.md`, [threat models by app type](threat-models/README.md) |
 | 3. Threat tests first | Each row of the table becomes a test. The agent runs them and shows that they fail. | `feature-to-threat-tests` skill |
 | 4. Implement | The agent writes the feature until the new tests and all old tests pass. It may not edit old tests. | The chapter for the surface, the examples |
-| 5. Gates | The test suites, the security diff guard and the invariants check run. | `npm test`, `supabase test db`, `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` (when present; see `docs/24-security-gates.md`) |
+| 5. Gates | The test suites, the security diff guard and the invariants check run. | `npm test`, `supabase test db`, `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` (see [chapter 24](24-security-gates.md)) |
 | 6. Self review | The agent reviews its own diff for removed checks, widened grants, new hosts and secrets. You review the diff too, not the summary. | `security-diff-review` skill |
 | 7. Report | The agent ends with the Security report block: what changed, tests and counts, gates, remaining risks, what a human must confirm, what was not verified. | [`AGENTS.md`](../AGENTS.md) section 5 |
 
