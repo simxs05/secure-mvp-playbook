@@ -54,6 +54,8 @@ Every pull request runs:
 | `dast / zap-baseline` | Starts the Worker locally and runs the OWASP ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
 | `codeql`, `secrets` (gitleaks, full history), `dependency-review`, `scorecard` | Static analysis, leaked secrets, vulnerable dependencies, supply-chain posture |
 
+**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (78 tested, 66 documented, the rest marked not covered or out of scope with a reason).
+
 This is a playbook with tested examples, not an audited product. An app built from it still needs its own review.
 
 ## The 11 non-negotiables
@@ -113,6 +115,9 @@ flowchart LR
 | 22 | [Advanced techniques: crypto-shredding, tamper-evident audit logs, honeytokens, Global Privacy Control, CSP reports, DBSC, passkeys](docs/22-advanced-techniques.md) |
 | 23 | [AI agents and MCP: tool poisoning, rug pulls, injection, exfiltration, token passthrough, your own coding workflow](docs/23-ai-agents-and-mcp.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
+| ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
+| ⊕ | [Operations: secret inventory, rotation and restore runbooks, monthly checklist](docs/operations.md) |
+| ⊕ | [OWASP ASVS 5.0 mapping](docs/asvs-mapping.md) |
 
 ## How to use it
 

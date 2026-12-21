@@ -89,6 +89,15 @@ If you ever move off Supabase (cost, consolidating hosting, email limits on the 
 5. Re-implement every RLS rule as an explicit check in the app, and prove it with a cross-tenant "denied" test per high-risk item.
 6. Cut over with a rollback command per step; keep the old project read-only for a week; check its logs to confirm nothing still calls it before deleting.
 
+## In this repo
+
+- [`20261220000001_secure_multitenant.sql`](../examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql) and [`tests/security.test.sql`](../examples/supabase/supabase/tests/security.test.sql): forced RLS, `security_invoker` views, pinned `search_path`, and two-tenant isolation tests.
+- **Grants audit.** The SQL tests read the catalog, so a future table, column, sequence or function is checked too: *anon and PUBLIC hold no privileges on any table, view or sequence*, *authenticated holds only the intended table privileges* (and column privileges), *anon can execute no function in public or app*, *authenticated can execute only the allow-listed functions*, and *default privileges give anon and authenticated nothing on future objects*. Each failure lists the exact objects to fix.
+- **What the audit found**, fixed in [`20261221000001_grants_hardening.sql`](../examples/supabase/supabase/migrations/20261221000001_grants_hardening.sql):
+  - Sequences are not tables. `revoke all on all tables` leaves them alone, and hosted templates may grant browser roles rights on new sequences, such as the identity sequence behind `audit_log`. The migration revokes all sequences from `anon` and `authenticated`.
+  - `alter default privileges in schema public revoke ... from ...` only undoes a per-schema grant. It does not override a global default. The migration revokes both the global and the per-schema defaults.
+  - One global default can't be safely revoked: Postgres grants `EXECUTE` on every new function to `PUBLIC`. Revoking it globally would also break extension functions. So every migration that creates a function must `revoke execute ... from public` itself, and the test *anon can execute no function in public or app* fails the build when one forgets.
+
 ## Checklist
 
 - [ ] RLS enabled **and forced** on every table; policies generated, not hand-copied

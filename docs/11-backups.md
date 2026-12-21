@@ -32,6 +32,11 @@ At least once a year (and after any change to the backup job), restore one backu
 
 Managed databases increasingly offer time-travel or point-in-time recovery for the last days. Know how to use it before you need it.
 
+## In this repo
+
+- [`scripts/restore-drill.sh`](../examples/worker/scripts/restore-drill.sh): exports the D1 database, restores it into a scratch local database, and checks row counts per table, the audit hash chain, today's migrations on top, and `/healthz`. It prints the elapsed time: your recovery time for that database. The source is local unless you pass both `--remote` and `--yes-read-production`, and production is only ever read.
+- [Operations, runbook 5](operations.md#5-runbook-restore-drill): the exact commands, what a pass looks like, and what the drill does not prove (your off-site copy and its key).
+
 ## Common mistakes
 
 - Backing up into the same account as production.
