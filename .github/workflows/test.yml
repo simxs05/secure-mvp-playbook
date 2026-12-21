@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts # no dependency install scripts; see docs/27-supply-chain.md
       - run: npm run typecheck
       - run: npm test
 
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts # no dependency install scripts; see docs/27-supply-chain.md
       - run: npm test # includes the client-bundle secret check against generated fixtures
       # This example has no Next.js build, so the check runs on the shipped source as a gate.
       # In a real app run it right after `next build`: npm run check:bundle (scans .next/static).
@@ -66,6 +66,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts # no dependency install scripts; see docs/27-supply-chain.md
       - run: npx playwright install --with-deps chromium
       - run: npm test

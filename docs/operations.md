@@ -49,6 +49,8 @@ The repo's own CI needs no stored secrets: workflows use the built-in `GITHUB_TO
 
 Put these in a recurring calendar entry with a named owner. Each one should take minutes, not hours. Write the date and the result in a log you keep with the incident plan.
 
+In this repo, [`hygiene.yml`](../.github/workflows/hygiene.yml) opens one "Monthly security hygiene" issue on the 1st of each month with the monthly list below, the secret inventory above as a rotation reminder, and the lookups it can do for you: Scorecard score, `npm audit` per example, open Dependabot PRs, and the age of the ZAP image and atheris pins ([chapter 27](27-supply-chain.md)). Preview it with `node scripts/hygiene-issue.mjs --dry-run --offline`.
+
 ### Monthly
 
 - [ ] Read open Dependabot PRs and GitHub security advisories for every package directory; merge or close each one with a reason.
