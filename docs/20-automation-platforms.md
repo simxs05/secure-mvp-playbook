@@ -85,4 +85,4 @@ n8n docs: Webhook node authentication, security environment variables, execution
 
 ---
 
-[← More attack surfaces](19-more-attack-surfaces.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← More attack surfaces](19-more-attack-surfaces.md) · [Contents](../README.md#contents) · [Advanced Supabase, Vercel, Cloudflare →](21-advanced-platforms.md)

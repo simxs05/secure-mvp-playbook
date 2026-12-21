@@ -30,7 +30,7 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[20 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[21 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
 | 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, audit log, atomic webhooks and cost caps. 36 tests in the real Workers runtime with D1 |
@@ -93,6 +93,7 @@ flowchart LR
 | 18 | [Domains, DNS and email](docs/18-domains-dns-and-email.md) |
 | 19 | [More attack surfaces: auth, uploads, SSRF, payments, deletion, logs, AI](docs/19-more-attack-surfaces.md) |
 | 20 | [Automation platforms (n8n, Make, Zapier): webhook auth, credentials, self-hosting, DPAs](docs/20-automation-platforms.md) |
+| 21 | [Advanced Supabase, Vercel and Cloudflare: JWT claims hook, MFA in RLS, BotID, Access, edge rate limits, OIDC](docs/21-advanced-platforms.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 
 ## How to use it

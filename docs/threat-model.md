@@ -35,4 +35,4 @@ Nation-state attackers, physical attacks on provider data centres, and bugs insi
 
 ---
 
-[← Automation platforms](20-automation-platforms.md) · [Contents](../README.md#contents)
+[← Advanced Supabase, Vercel, Cloudflare](21-advanced-platforms.md) · [Contents](../README.md#contents)
