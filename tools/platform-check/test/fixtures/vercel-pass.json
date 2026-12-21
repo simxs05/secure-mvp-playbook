@@ -1,0 +1,79 @@
+{
+  "/v9/projects/prj_test": {
+    "status": 200,
+    "body": {
+      "id": "prj_test",
+      "name": "app",
+      "accountId": "team_x",
+      "ssoProtection": {
+        "deploymentType": "preview"
+      },
+      "passwordProtection": null,
+      "gitForkProtection": true,
+      "skewProtectionMaxAge": 43200,
+      "security": {
+        "firewallEnabled": true,
+        "attackModeEnabled": false
+      }
+    }
+  },
+  "/v10/projects/prj_test/env": {
+    "status": 200,
+    "body": {
+      "envs": [
+        {
+          "key": "STRIPE_SECRET_KEY",
+          "type": "sensitive",
+          "value": "",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        },
+        {
+          "key": "SUPABASE_SERVICE_ROLE_KEY",
+          "type": "encrypted",
+          "visibility": "secret",
+          "value": "enc:abc",
+          "target": [
+            "production",
+            "preview"
+          ],
+          "securityIssues": []
+        },
+        {
+          "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+          "type": "plain",
+          "value": "public-anon-key",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        },
+        {
+          "key": "NEXT_PUBLIC_SUPABASE_URL",
+          "type": "plain",
+          "value": "https://x.supabase.co",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        },
+        {
+          "key": "VERCEL_URL",
+          "type": "system",
+          "value": "",
+          "target": [
+            "production"
+          ],
+          "securityIssues": []
+        }
+      ],
+      "pagination": {
+        "count": 5,
+        "next": null,
+        "prev": null
+      }
+    }
+  }
+}

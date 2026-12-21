@@ -1,0 +1,114 @@
+{
+  "/v1/projects/abcdefghijklmnopqrst/config/auth": {
+    "status": 200,
+    "body": {
+      "password_hibp_enabled": false,
+      "password_min_length": 6,
+      "external_email_enabled": true,
+      "mailer_autoconfirm": true,
+      "jwt_exp": 86400,
+      "mfa_totp_enroll_enabled": false,
+      "mfa_totp_verify_enabled": false,
+      "mfa_web_authn_enroll_enabled": false,
+      "mfa_web_authn_verify_enabled": false,
+      "site_url": "ttps://app.example.com",
+      "uri_allow_list": "https://*.vercel.app/**,http://staging.example.com",
+      "refresh_token_rotation_enabled": false,
+      "external_anonymous_users_enabled": true,
+      "mailer_secure_email_change_enabled": false,
+      "security_captcha_enabled": false,
+      "smtp_pass": "fixture-smtp-password-must-never-print",
+      "external_google_secret": "fixture-google-secret-must-never-print"
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/network-restrictions": {
+    "status": 200,
+    "body": {
+      "entitlement": "allowed",
+      "status": "applied",
+      "config": {
+        "dbAllowedCidrs": [
+          "0.0.0.0/0"
+        ],
+        "dbAllowedCidrsV6": [
+          "::/0"
+        ]
+      }
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/ssl-enforcement": {
+    "status": 200,
+    "body": {
+      "currentConfig": {
+        "database": false
+      },
+      "appliedSuccessfully": true
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/database/backups": {
+    "status": 200,
+    "body": {
+      "region": "eu-central-1",
+      "walg_enabled": true,
+      "pitr_enabled": false,
+      "backups": [
+        {
+          "id": 1,
+          "is_physical_backup": false,
+          "status": "COMPLETED",
+          "inserted_at": "2026-11-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/postgrest": {
+    "status": 200,
+    "body": {
+      "db_schema": "public,graphql_public",
+      "max_rows": 1000,
+      "jwt_secret": "fixture-jwt-secret-must-never-print"
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/storage/buckets": {
+    "status": 200,
+    "body": [
+      {
+        "id": "uploads",
+        "name": "uploads",
+        "owner": "",
+        "created_at": "",
+        "updated_at": "",
+        "public": true
+      },
+      {
+        "id": "avatars",
+        "name": "avatars",
+        "owner": "",
+        "created_at": "",
+        "updated_at": "",
+        "public": false
+      }
+    ]
+  },
+  "/v1/projects/abcdefghijklmnopqrst/advisors/security": {
+    "status": 200,
+    "body": {
+      "lints": [
+        {
+          "name": "rls_disabled_in_public",
+          "title": "RLS Disabled in Public",
+          "level": "ERROR",
+          "facing": "EXTERNAL",
+          "categories": [
+            "SECURITY"
+          ],
+          "description": "",
+          "detail": "",
+          "remediation": "",
+          "metadata": {},
+          "cache_key": "y"
+        }
+      ]
+    }
+  }
+}
