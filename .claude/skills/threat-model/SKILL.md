@@ -29,7 +29,7 @@ In this playbook, use as references:
 
 - [`docs/threat-model.md`](../../../docs/threat-model.md) (STRIDE table and method).
 - [`docs/threat-models/README.md`](../../../docs/threat-models/README.md) and the closest profile: [`ai-saas.md`](../../../docs/threat-models/ai-saas.md), [`marketplace-payments.md`](../../../docs/threat-models/marketplace-payments.md), [`b2b-crm.md`](../../../docs/threat-models/b2b-crm.md), [`consumer-social.md`](../../../docs/threat-models/consumer-social.md).
-- `docs/feature-threats/README.md` (when present) for per-feature threats such as invites, uploads, payments.
+- `docs/feature-threats/README.md` for per-feature threats such as invites, uploads, payments.
 - [`docs/asvs-mapping.md`](../../../docs/asvs-mapping.md) to name the requirement a control satisfies.
 
 ## Threats to consider

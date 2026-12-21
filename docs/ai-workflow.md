@@ -25,7 +25,7 @@ flowchart LR
 | Step | What happens | Tool in this repo |
 |---|---|---|
 | 1. Feature request | You describe the feature in plain words: who uses it, on whose data. | [prompts/add-feature.md](../prompts/add-feature.md) |
-| 2. Threat model | The agent writes a pre-analysis (assets, boundaries, authz, tenant scope, personal data, third parties, abuse) and an attack-scenario table. | [`AGENTS.md`](../AGENTS.md) section 5, `threat-model` skill, `docs/feature-threats/README.md` (when present), [threat models by app type](threat-models/README.md) |
+| 2. Threat model | The agent writes a pre-analysis (assets, boundaries, authz, tenant scope, personal data, third parties, abuse) and an attack-scenario table. | [`AGENTS.md`](../AGENTS.md) section 5, `threat-model` skill, `docs/feature-threats/README.md`, [threat models by app type](threat-models/README.md) |
 | 3. Threat tests first | Each row of the table becomes a test. The agent runs them and shows that they fail. | `feature-to-threat-tests` skill |
 | 4. Implement | The agent writes the feature until the new tests and all old tests pass. It may not edit old tests. | The chapter for the surface, the examples |
 | 5. Gates | The test suites, the security diff guard and the invariants check run. | `npm test`, `supabase test db`, `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` (when present; see `docs/24-security-gates.md`) |
@@ -239,7 +239,7 @@ What it does:
 | Event | Matcher / filter | Script | Effect |
 |---|---|---|---|
 | `PreToolUse` | `Edit\|Write` | [`protect-gates.mjs`](../.claude/hooks/protect-gates.mjs) | Exits 2 (blocks the edit) when the target is `security/invariants.json`, a gate script, `.zap/rules.tsv`, a workflow, or the hooks themselves. The agent sees the reason and has to fix the code instead. |
-| `PreToolUse` | `Bash`, with `"if": "Bash(git commit *)"` | [`run-security-gates.mjs`](../.claude/hooks/run-security-gates.mjs) | Runs `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` (when present) and blocks the commit if either exits non-zero. |
+| `PreToolUse` | `Bash`, with `"if": "Bash(git commit *)"` | [`run-security-gates.mjs`](../.claude/hooks/run-security-gates.mjs) | Runs `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` and blocks the commit if either exits non-zero. |
 | `Stop` | none (Stop takes no matcher) | [`run-security-gates.mjs`](../.claude/hooks/run-security-gates.mjs) | Runs the same gates when the agent tries to finish; on failure, exit 2 tells it to continue and fix. It lets the stop through when `stop_hook_active` is true, so it cannot loop forever. |
 
 ```json
@@ -268,7 +268,7 @@ Limits to know:
 
 ### Put the same gates in CI
 
-Hooks protect one developer's session. CI protects `main`. Run the suites, the diff guard and the invariants check on every pull request, require them in branch protection, and protect the gate files with CODEOWNERS so changing a gate needs a human review. [Chapter 12](12-shipping-safely.md) covers SHA-pinned actions, `npm ci` and least-privilege tokens; `docs/24-security-gates.md` (when present) covers the gates themselves.
+Hooks protect one developer's session. CI protects `main`. Run the suites, the diff guard and the invariants check on every pull request, require them in branch protection, and protect the gate files with CODEOWNERS so changing a gate needs a human review. [Chapter 12](12-shipping-safely.md) covers SHA-pinned actions, `npm ci` and least-privilege tokens; `docs/24-security-gates.md` covers the gates themselves.
 
 ### Permissions and context hygiene
 

@@ -119,8 +119,8 @@ Everything here is built to make a coding agent follow the method above, not jus
 - [`.cursor/rules/`](../.cursor/rules): `security.mdc` always on; `database`, `api-webhooks`, `ai-features` and `privacy` attached by file glob.
 - [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) and [`.github/instructions/`](../.github/instructions): the same rules for GitHub Copilot, path-specific by `applyTo` glob.
 - [`prompts/`](../prompts/README.md): copy-paste prompts for ChatGPT or Claude.ai without a coding agent (new project, add a feature, audit an existing app, pre-launch).
-- `docs/feature-threats/README.md` (when present): threats and tests per feature (invites, password reset, uploads, payments, API keys, admin panel, AI chat, export and deletion).
-- `security/invariants.json`, `scripts/security-diff-guard.mjs`, `scripts/check-invariants.mjs` and `docs/24-security-gates.md` (when present): machine-checked invariants and the diff guard the hooks and CI run.
+- `docs/feature-threats/README.md`: threats and tests per feature (invites, password reset, uploads, payments, API keys, admin panel, AI chat, export and deletion).
+- `security/invariants.json`, `scripts/security-diff-guard.mjs`, `scripts/check-invariants.mjs` and `docs/24-security-gates.md`: machine-checked invariants and the diff guard the hooks and CI run.
 
 ## Checklist
 - [ ] Every MCP server reviewed: full tool descriptions and schemas read, source trusted, version pinned

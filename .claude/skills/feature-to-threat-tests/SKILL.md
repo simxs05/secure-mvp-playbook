@@ -15,7 +15,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. The order is fixed: pre-analys
 
 ## Files to inspect
 
-- `docs/feature-threats/README.md` (when present) and the matching feature file (team-invites, password-reset, file-uploads, payments, api-keys, admin-panel, ai-chat, data-export-and-deletion).
+- `docs/feature-threats/README.md` and the matching feature file (team-invites, password-reset, file-uploads, payments, api-keys, admin-panel, ai-chat, data-export-and-deletion).
 - The closest app-type profile in [`docs/threat-models/`](../../../docs/threat-models/README.md).
 - The chapter for the surface: [07 forms](../../../docs/07-forms-and-abuse.md), [08 webhooks](../../../docs/08-webhooks.md), [09 AI](../../../docs/09-ai-features.md), [15 Supabase](../../../docs/15-supabase.md), [19 uploads, SSRF, payments, deletion](../../../docs/19-more-attack-surfaces.md).
 - In the target project: the routes, tables and policies the feature touches, and the existing test folder so new tests match its style.

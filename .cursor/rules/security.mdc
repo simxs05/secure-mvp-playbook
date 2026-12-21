@@ -28,4 +28,4 @@ AGENTS.md at the repo root is the source of truth. Read it and follow section 5 
 ## Final report
 End with the "Security report" block from AGENTS.md section 5. Never claim it is secure because it works.
 
-Feature-specific threats: `docs/feature-threats/README.md` (when present). Full loop with prompts: `docs/ai-workflow.md`.
+Feature-specific threats: `docs/feature-threats/README.md`. Full loop with prompts: `docs/ai-workflow.md`.

@@ -20,7 +20,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. Background: [chapter 09](../..
   - [`examples/worker/src/cost-cap.ts`](../../../examples/worker/src/cost-cap.ts): atomic daily budget reservation before a paid call.
   - [`examples/worker/src/observability.ts`](../../../examples/worker/src/observability.ts): `cost_cap` alert and redacted logs.
   - [`examples/worker/src/audit-log.ts`](../../../examples/worker/src/audit-log.ts): append-only, hash-chained log for tool calls.
-  - [`docs/threat-models/ai-saas.md`](../../../docs/threat-models/ai-saas.md) and `docs/feature-threats/README.md` (when present, see ai-chat).
+  - [`docs/threat-models/ai-saas.md`](../../../docs/threat-models/ai-saas.md) and `docs/feature-threats/README.md` (see ai-chat).
 
 ## Threats to consider
 

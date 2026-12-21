@@ -15,7 +15,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. Review the diff itself, not th
 ## Files to inspect
 
 - Every changed file, in full where the change touches auth, queries, headers, env or tests.
-- `security/invariants.json` (when present): the machine-readable rules for this repo.
+- `security/invariants.json`: the machine-readable rules for this repo.
 - [`README.md#the-11-non-negotiables`](../../../README.md#the-11-non-negotiables).
 - Reference implementations to compare against: [`examples/worker/src/csrf.ts`](../../../examples/worker/src/csrf.ts), [`examples/worker/src/webhook-verify.ts`](../../../examples/worker/src/webhook-verify.ts), [`examples/worker/src/headers.ts`](../../../examples/worker/src/headers.ts), [`examples/vercel/lib/security-headers.ts`](../../../examples/vercel/lib/security-headers.ts), [`examples/vercel/lib/env.ts`](../../../examples/vercel/lib/env.ts), [`examples/supabase/supabase/migrations/`](../../../examples/supabase/supabase/migrations).
 - CI and ZAP config if touched: [`.github/workflows/`](../../../.github/workflows), [`.zap/rules.tsv`](../../../.zap/rules.tsv).
@@ -37,7 +37,7 @@ Non-blocking: missing tests for a new edge case, unclear error messages, missing
 ## Steps
 
 1. Get the full diff and the list of changed files.
-2. Run `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs` (when present). Record their output verbatim.
+2. Run `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs`. Record their output verbatim.
 3. Read each hunk and check it against the threat list. Record `file:line` for every finding.
 4. For every new route, table or query, confirm a negative test exists (authz, tenant scope, abuse). If not, that is a blocking finding.
 5. For every new package, check it exists, is the intended one and is maintained (models invent package names).

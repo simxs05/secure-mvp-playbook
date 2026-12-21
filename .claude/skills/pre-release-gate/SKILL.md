@@ -39,7 +39,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. Do not deploy anything yoursel
 2. Secret scan: gitleaks result from CI, plus `npm run check:bundle` in `examples/vercel` (or the project's equivalent) after a production build.
 3. Headers and CSP: request the preview URL and compare response headers with the expected set; check the DAST job result.
 4. Dependencies: `npm audit --omit=dev` in each package, plus the dependency-review result.
-5. Gates: `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs` (when present) against the release diff.
+5. Gates: `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs` against the release diff.
 6. Backups: date of the last restore drill (`examples/worker/scripts/restore-drill.sh`, operations section 5). Older than the policy allows is NO-GO.
 7. Alerts: confirm the alert webhook is set and a test alert arrived.
 8. Privacy: run `examples/privacy-audit` against the preview and diff with the policy.

@@ -45,7 +45,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. Versions and advisories must c
 
 - `npm ci && npm test` in each affected example; `npm run typecheck` in `examples/worker`; `npm run check:bundle` after a production build in a real Next.js app.
 - Security-default tests most likely to break on framework upgrades (titles verified): `sets the baseline headers`, `pins connect-src to one database host and uses a nonce`, `returns JSON 401 for APIs and a redirect for pages` ([`examples/vercel/test/vercel.test.ts`](../../../examples/vercel/test/vercel.test.ts)); `sends security headers on every response`, `uses each magic link once and sets a hardened cookie` ([`examples/worker/test/app.test.ts`](../../../examples/worker/test/app.test.ts)); `rejects a tampered body` ([`examples/worker/test/security.test.ts`](../../../examples/worker/test/security.test.ts)).
-- Gates: `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs` (when present).
+- Gates: `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs`.
 - If the upgrade touches Supabase CLI or Postgres: `supabase test db` in `examples/supabase`.
 
 ## Failure criteria

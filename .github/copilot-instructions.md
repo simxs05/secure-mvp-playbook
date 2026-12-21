@@ -27,4 +27,4 @@ When reviewing a pull request, flag as blocking: removed or weakened security ch
 
 End every change with the "Security report" block from `AGENTS.md` section 5. Never claim the code is secure because it works.
 
-More: [`docs/ai-workflow.md`](../docs/ai-workflow.md) (the full loop), `docs/feature-threats/README.md` (per-feature threats, when present), path-specific rules in [`.github/instructions/`](instructions).
+More: [`docs/ai-workflow.md`](../docs/ai-workflow.md) (the full loop), `docs/feature-threats/README.md` (per-feature threats), path-specific rules in [`.github/instructions/`](instructions).
