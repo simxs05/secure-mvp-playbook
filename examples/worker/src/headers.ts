@@ -32,14 +32,14 @@ export function html(body: string, status = 200): Response {
 
 /**
  * Adds CSP violation reporting to an HTML response (chapter 22). Both mechanisms are sent:
- * `report-to` with the Reporting-Endpoints header for current browsers, and `report-uri` for older ones
- * (browsers that support report-to ignore report-uri). Reports go to POST /csp-report.
+ * `report-to` with the Reporting-Endpoints header. The older `report-uri` is deprecated (and flagged by
+ * ZAP), so it is left out; browsers without Reporting API support simply don't report. Reports go to POST /csp-report.
  */
 export function withCspReporting(res: Response, origin: string): Response {
   const csp = res.headers.get("Content-Security-Policy");
   if (!csp) return res;
   const headers = new Headers(res.headers);
-  headers.set("Content-Security-Policy", `${csp}; report-uri /csp-report; report-to csp-endpoint`);
+  headers.set("Content-Security-Policy", `${csp}; report-to csp-endpoint`);
   headers.set("Reporting-Endpoints", `csp-endpoint="${origin}/csp-report"`);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }

@@ -15,7 +15,7 @@
  * Exit codes: 0 clean, 1 secret found (each hit printed as file:line, value masked), 2 nothing to scan.
  * No dependencies, so it runs anywhere Node runs.
  */
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -87,9 +87,16 @@ export function scanPaths(paths) {
   const hits = [];
   for (const root of paths) {
     for (const file of files(root)) {
-      const st = statSync(file);
-      if (st.size > MAX_FILE_BYTES || !(TEXT_EXT.test(file) || st.size < 512 * 1024)) continue;
-      const buf = readFileSync(file);
+      // Open once and size-check the same descriptor we read, so the file can't change between check and read.
+      const fd = openSync(file, "r");
+      let buf;
+      try {
+        const st = fstatSync(fd);
+        if (st.size > MAX_FILE_BYTES || !(TEXT_EXT.test(file) || st.size < 512 * 1024)) continue;
+        buf = readFileSync(fd);
+      } finally {
+        closeSync(fd);
+      }
       if (buf.includes(0)) continue; // binary
       scanned++;
       for (const h of scanText(buf.toString("utf8"))) hits.push({ file, ...h });
