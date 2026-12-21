@@ -26,18 +26,66 @@ export class KeyShreddedError extends Error {
   }
 }
 
-async function kek(env: Env): Promise<CryptoKey> {
-  const raw = env.DATA_KEK ? b64decode(env.DATA_KEK) : new Uint8Array();
+async function importKek(b64: string | undefined, name: string): Promise<CryptoKey> {
+  const raw = b64 ? b64decode(b64) : new Uint8Array();
   // Fail closed: a missing or short master key must never fall back to "no encryption".
-  if (raw.length !== 32) throw new Error("DATA_KEK must be base64 of exactly 32 bytes");
+  if (raw.length !== 32) throw new Error(`${name} must be base64 of exactly 32 bytes`);
   return crypto.subtle.importKey("raw", raw, { name: "AES-KW" }, false, ["wrapKey", "unwrapKey"]);
 }
 
+const kek = (env: Env) => importKek(env.DATA_KEK, "DATA_KEK");
+
+function unwrapWith(wrappedB64: string, master: CryptoKey, extractable = false): Promise<CryptoKey> {
+  return crypto.subtle.unwrapKey("raw", b64decode(wrappedB64), master, "AES-KW", { name: "AES-GCM" }, extractable, ["encrypt", "decrypt"]);
+}
+
+/**
+ * Unwraps with DATA_KEK, or with DATA_KEK_PREVIOUS while a master-key rotation is in progress.
+ * AES-KW has a built-in integrity check, so the wrong master key fails loudly instead of returning garbage.
+ */
 async function unwrap(env: Env, wrappedB64: string): Promise<CryptoKey> {
-  return crypto.subtle.unwrapKey("raw", b64decode(wrappedB64), await kek(env), "AES-KW", { name: "AES-GCM" }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
+  try {
+    return await unwrapWith(wrappedB64, await kek(env));
+  } catch (e) {
+    if (!env.DATA_KEK_PREVIOUS) throw e;
+    return unwrapWith(wrappedB64, await importKek(env.DATA_KEK_PREVIOUS, "DATA_KEK_PREVIOUS"));
+  }
+}
+
+/**
+ * Master-key rotation without downtime (docs/operations.md): set the new key as DATA_KEK and the old one
+ * as DATA_KEK_PREVIOUS, deploy, then run this until it reports 0 rewrapped. Every data key is unwrapped with
+ * the old master key and wrapped again with the new one; the encrypted data itself never changes. Each
+ * UPDATE only applies if the row still holds the value we read, so a shred or a concurrent run can't be undone.
+ */
+export async function rewrapUserKeys(env: Env, batchSize = 100): Promise<{ rewrapped: number; alreadyCurrent: number }> {
+  const current = await kek(env);
+  const previous = await importKek(env.DATA_KEK_PREVIOUS, "DATA_KEK_PREVIOUS");
+  let rewrapped = 0;
+  let alreadyCurrent = 0;
+  let after = "";
+  for (;;) {
+    const { results } = await env.DB.prepare("SELECT user_id, wrapped_key FROM user_keys WHERE user_id > ?1 ORDER BY user_id LIMIT ?2")
+      .bind(after, batchSize)
+      .all<{ user_id: string; wrapped_key: string }>();
+    for (const row of results) {
+      after = row.user_id;
+      try {
+        await unwrapWith(row.wrapped_key, current);
+        alreadyCurrent++;
+        continue;
+      } catch {
+        /* still under the previous key */
+      }
+      const dataKey = await unwrapWith(row.wrapped_key, previous, true); // extractable only here, only to re-wrap
+      const wrapped = b64encode(await crypto.subtle.wrapKey("raw", dataKey, current, "AES-KW"));
+      const res = await env.DB.prepare("UPDATE user_keys SET wrapped_key = ?3 WHERE user_id = ?1 AND wrapped_key = ?2")
+        .bind(row.user_id, row.wrapped_key, wrapped)
+        .run();
+      rewrapped += res.meta.changes;
+    }
+    if (results.length < batchSize) return { rewrapped, alreadyCurrent };
+  }
 }
 
 async function existingKey(env: Env, userId: string): Promise<CryptoKey | null> {

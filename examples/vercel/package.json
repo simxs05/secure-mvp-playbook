@@ -2,6 +2,6 @@
   "name": "secure-mvp-vercel-example",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run" },
+  "scripts": { "test": "vitest run", "check:bundle": "node scripts/check-client-bundle.mjs" },
   "devDependencies": { "vitest": "^4.1.0" }
 }

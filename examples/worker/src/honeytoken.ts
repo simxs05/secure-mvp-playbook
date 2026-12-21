@@ -5,13 +5,14 @@
  *  - decoy paths that scanners and intruders try (/.env, /wp-admin, a fake backup file), and
  *  - a decoy API key (CANARY_API_KEY) planted where only someone who got inside would find it
  *    (an old config file, a password manager note, a fake .env in a private repo).
- * A hit is written to the tamper-evident audit log and answered with the same boring 404 as any
- * unknown path, so the visitor learns nothing.
+ * A hit is written to the tamper-evident audit log, raises an alert (observability.ts, with a cooldown)
+ * and is answered with the same boring 404 as any unknown path, so the visitor learns nothing.
  */
 import { appendAudit } from "./audit-log";
 import { keyedHash, timingSafeEqual } from "./crypto";
 import type { Env } from "./env";
 import { json } from "./headers";
+import { alert } from "./observability";
 import { rateLimit } from "./rate-limit";
 
 const DECOY_PATHS = new Set([
@@ -64,6 +65,8 @@ export async function handleHoneypot(env: Env, req: Request, kind: "path" | "can
       detail: { kind, method: req.method, path: url.pathname.slice(0, 200), ua: (req.headers.get("User-Agent") ?? "").slice(0, 200) },
       ipHash,
     });
+    // Path and method only: no query string, no IP, no user agent in the alert.
+    await alert(env, kind === "canary_key" ? "canary_key" : "honeypot", { method: req.method, path: url.pathname.slice(0, 200) });
   }
   return json({ error: "not_found" }, 404);
 }

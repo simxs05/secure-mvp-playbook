@@ -12,7 +12,7 @@ A migration and a pgTAP test suite that show the [chapter 15](../../docs/15-supa
 | Least-privilege grants (no TRUNCATE/TRIGGER/REFERENCES for browser roles) | end of the migration |
 | Database-level rate limit that holds even if the API is bypassed | `app.hit_rate_limit()` + trigger |
 | Append-only audit trail written by triggers | `audit_log` |
-| 19 assertions: isolation, spoofing, rate limit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
+| 30 assertions: isolation, spoofing, rate limit, a data-driven grants audit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
 
 ```bash
 supabase db start   # needs Docker

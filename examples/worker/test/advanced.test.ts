@@ -2,7 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { appendAudit, verifyAuditChain } from "../src/audit-log";
 import { keyedHash } from "../src/crypto";
-import { decryptForUser, encryptForUser, KeyShreddedError, shredUser } from "../src/crypto-shred";
+import { decryptForUser, encryptForUser, KeyShreddedError, rewrapUserKeys, shredUser } from "../src/crypto-shred";
 import { MAX_REPORT_BYTES, storeCspReports } from "../src/csp-report";
 import { applyPrivacySignals, gpcOptOut } from "../src/gpc";
 import { isCanaryKey, isHoneypotPath } from "../src/honeytoken";
@@ -64,6 +64,24 @@ describe("crypto-shredding", () => {
     const tokens = await Promise.all(Array.from({ length: 5 }, (_, i) => encryptForUser(env, "user_c", `m${i}`)));
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM user_keys WHERE user_id = 'user_c'").first("n")).toBe(1);
     for (const [i, t] of tokens.entries()) expect(await decryptForUser(env, "user_c", t)).toBe(`m${i}`);
+  });
+});
+
+describe("master key rotation", () => {
+  it("re-wraps every data key under a new DATA_KEK without losing data", async () => {
+    const a = await encryptForUser(env, "user_a", "alpha");
+    const b = await encryptForUser(env, "user_b", "beta");
+    const next = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    const rotating = { ...env, DATA_KEK: next, DATA_KEK_PREVIOUS: env.DATA_KEK };
+
+    expect(await decryptForUser(rotating, "user_a", a)).toBe("alpha"); // reads keep working mid-rotation
+    expect(await rewrapUserKeys(rotating, 1)).toEqual({ rewrapped: 2, alreadyCurrent: 0 });
+    expect(await rewrapUserKeys(rotating, 1)).toEqual({ rewrapped: 0, alreadyCurrent: 2 }); // safe to re-run
+
+    const done = { ...env, DATA_KEK: next, DATA_KEK_PREVIOUS: undefined };
+    expect(await decryptForUser(done, "user_a", a)).toBe("alpha");
+    expect(await decryptForUser(done, "user_b", b)).toBe("beta");
+    await expect(decryptForUser(env, "user_a", a)).rejects.toThrow(); // the old master key is now useless
   });
 });
 

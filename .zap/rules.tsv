@@ -1,0 +1,45 @@
+# ZAP baseline rule configuration for the example Worker (.github/workflows/dast.yml).
+# Format: rule id <TAB> IGNORE | INFO | WARN | FAIL | OUTOFSCOPE <TAB> note (for OUTOFSCOPE: a URL regex).
+# Every rule not listed stays at WARN, and the workflow fails on any WARN (fail_action: true).
+# Rules listed as FAIL are the ones that matter most for a JSON API and its two small HTML pages.
+#
+# Not applicable here (each with the reason):
+# 10035 HSTS: the scan runs over plain HTTP on 127.0.0.1, where HSTS cannot apply. The header is sent on every
+#   response and asserted by the unit test "sends security headers on every response"; production is HTTPS only.
+10035	IGNORE	(HSTS cannot be judged over plain HTTP on localhost; asserted in unit tests)
+# 10049 Non-Storable Content is informational and is exactly what the Worker asks for (Cache-Control: no-store).
+10049	INFO	(no-store is intentional on every response)
+# 90004 Spectre site isolation: COOP and CORP are set; COEP require-corp is left off on purpose (chapter 22, section 8).
+90004	INFO	(COEP deliberately not set, see chapter 22)
+#
+# Scoped exceptions, only for the two email-link interstitial pages (GET /api/confirm and GET /api/admin/verify):
+# 10024 Sensitive information in URL: the single-use token must travel in the emailed link. It is hashed at rest,
+#   expires, is consumed only by POST, and pages send Referrer-Policy: no-referrer (chapters 04 and 07).
+10024	OUTOFSCOPE	^http://127\.0\.0\.1:8787/api/(confirm|admin/verify)\?token=.*
+# 10202 Absence of anti-CSRF tokens: the form's only field is the unguessable single-use token itself, so a forged
+#   cross-site POST needs the very secret it would be protecting. Admin actions use the full CSRF stack (chapter 05).
+10202	OUTOFSCOPE	^http://127\.0\.0\.1:8787/api/(confirm|admin/verify).*
+# 10031 User-controllable attribute: the token is reflected into a hidden input only after matching
+#   ^[A-Za-z0-9_-]{20,100}$. Test: "refuses link tokens that could carry markup into the interstitial page".
+10031	OUTOFSCOPE	^http://127\.0\.0\.1:8787/api/(confirm|admin/verify).*
+#
+# Hard failures:
+2	FAIL	(Private IP disclosure)
+3	FAIL	(Session ID in URL rewrite)
+10010	FAIL	(Cookie no HttpOnly flag)
+10011	FAIL	(Cookie without Secure flag)
+10017	FAIL	(Cross-domain JavaScript source file inclusion)
+10019	FAIL	(Content-Type header missing)
+10020	FAIL	(Missing anti-clickjacking header)
+10021	FAIL	(X-Content-Type-Options header missing)
+10023	FAIL	(Information disclosure: debug error messages)
+10036	FAIL	(Server leaks version information via Server header)
+10037	FAIL	(Server leaks information via X-Powered-By)
+10038	FAIL	(Content Security Policy header not set)
+10054	FAIL	(Cookie without SameSite attribute)
+10062	FAIL	(PII disclosure)
+10063	FAIL	(Permissions Policy header not set)
+10098	FAIL	(Cross-domain misconfiguration)
+10105	FAIL	(Weak authentication method)
+90022	FAIL	(Application error disclosure)
+90033	FAIL	(Loosely scoped cookie)

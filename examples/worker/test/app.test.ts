@@ -4,6 +4,7 @@ import { sha256Hex } from "../src/crypto";
 import { readSession, ABSOLUTE_MS, IDLE_MS } from "../src/session";
 import { rateLimit } from "../src/rate-limit";
 import { reserveBudget } from "../src/cost-cap";
+import worker from "../src/index";
 
 const ORIGIN = "http://localhost:8787";
 const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
@@ -83,6 +84,31 @@ describe("signup with double opt-in", () => {
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+    expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("Strict-Transport-Security")).toMatch(/^max-age=\d+/);
+    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(res.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
+  });
+
+  it("refuses to run in mock mode unless mock mode is explicitly allowed", async () => {
+    const res = await worker.fetch(new Request(ORIGIN + "/healthz"), { ...env, MODE: "mock", ALLOW_MOCK: undefined });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "misconfigured" });
+  });
+
+  it("rejects line breaks in email addresses (no header injection into outgoing mail)", async () => {
+    for (const email of ["a@example.com\r\nBcc: victim@example.com", "a@example.com\nSubject: hi"])
+      expect((await post("/api/subscribe", { email, turnstile: "mock-pass" }, { "CF-Connecting-IP": crypto.randomUUID() })).status).toBe(400);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM outbox").first("n")).toBe(0);
+  });
+
+  it("refuses link tokens that could carry markup into the interstitial page", async () => {
+    for (const bad of ['"><script>alert(1)</script>' + "a".repeat(20), "a".repeat(19), "a".repeat(30) + "<b>"]) {
+      const res = await call(`/api/confirm?token=${encodeURIComponent(bad)}`);
+      expect(res.status).toBe(400);
+      expect(await res.text()).not.toContain("<script>");
+    }
   });
 });
 
@@ -127,6 +153,17 @@ describe("admin: magic link, session, CSRF, audit log", () => {
   it("uses each magic link once and sets a hardened cookie", async () => {
     const { token, cookie } = await signIn();
     expect(cookie.startsWith("__Host-sid=")).toBe(true);
+    expect((await postForm("/api/admin/verify", { token })).status).toBe(400);
+  });
+
+  it("expires sign-in links after at most 10 minutes", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_1', 'owner@example.com')").run();
+    const before = Date.now();
+    await post("/api/admin/magic-link", { email: "owner@example.com", turnstile: "mock-pass" }, { "CF-Connecting-IP": crypto.randomUUID() });
+    const token = tokenFrom((await lastMailTo("owner@example.com"))!.body);
+    const row = await env.DB.prepare("SELECT expires_at FROM magic_links WHERE token_hash = ?1").bind(await sha256Hex(token)).first<{ expires_at: number }>();
+    expect(row!.expires_at - before).toBeLessThanOrEqual(10 * 60 * 1000 + 1000);
+    await env.DB.prepare("UPDATE magic_links SET expires_at = ?1").bind(Date.now() - 1).run();
     expect((await postForm("/api/admin/verify", { token })).status).toBe(400);
   });
 

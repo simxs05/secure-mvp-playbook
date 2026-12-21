@@ -11,8 +11,11 @@
  *   POST /api/admin/logout-all       "sign out everywhere"
  *   POST /api/webhooks/email         signature on the raw body, replay window, atomic + idempotent processing
  *   POST /csp-report                 CSP violation reports: size-limited, trimmed, capped per day
+ *   GET  /healthz                    {ok, db} for uptime checks, nothing else
  * Before any route: decoy paths and the canary API key are logged to the hash-chained audit log (honeytokens).
- * After any route: HTML responses get CSP reporting and honour Global Privacy Control.
+ * After any route: HTML responses get CSP reporting and honour Global Privacy Control; 5xx responses are
+ * counted and raise an "error_spike" alert past a threshold (observability.ts).
+ * Scheduled (cron in wrangler.toml): verify the audit chain and alert if it is broken.
  */
 import { appendAudit } from "./audit-log";
 import { checkCsrf } from "./csrf";
@@ -21,6 +24,7 @@ import { handleCspReport } from "./csp-report";
 import { sendEmail } from "./email";
 import type { Env } from "./env";
 import { applyPrivacySignals } from "./gpc";
+import { healthCheck, log, recordServerError, runScheduledChecks } from "./observability";
 import { html, json, withCspReporting } from "./headers";
 import { handleHoneypot, isCanaryKey, isHoneypotPath, presentedKey } from "./honeytoken";
 import { rateLimit } from "./rate-limit";
@@ -33,7 +37,7 @@ export type { Env };
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,253}\.[a-z]{2,24}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
-const MAGIC_TTL_MS = 15 * 60 * 1000;
+const MAGIC_TTL_MS = 10 * 60 * 1000; // ASVS 5.0 6.5.5: out-of-band sign-in requests live at most 10 minutes
 const MAX_BODY = 4096;
 /** Statuses that must never receive mail again, whatever anyone submits. */
 const SUPPRESSED = new Set(["active", "complained", "bounced"]);
@@ -51,14 +55,22 @@ export default {
       if (isCanaryKey(env, presentedKey(req))) return await handleHoneypot(env, req, "canary_key");
 
       const res = await route(req, env, url, ip);
+      if (res.status >= 500) await recordServerError(env);
       if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html")) return res;
       return applyPrivacySignals(req, withCspReporting(res, env.APP_ORIGIN));
-    } catch {
-      // Never leak stack traces or internals to the client.
+    } catch (e) {
+      // Never leak stack traces or internals to the client. The log line is redacted (observability.ts).
+      log("request.error", { method: req.method, path: url.pathname, error: e }, "error");
+      await recordServerError(env);
       return json({ error: "internal" }, 500);
     }
   },
+
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await runScheduledChecks(env);
+  },
 } satisfies ExportedHandler<Env>;
+
 
 async function route(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
   switch (`${req.method} ${url.pathname}`) {
@@ -84,6 +96,10 @@ async function route(req: Request, env: Env, url: URL, ip: string): Promise<Resp
       return await emailWebhook(req, env);
     case "POST /csp-report":
       return await handleCspReport(req, env);
+    case "GET /healthz": {
+      const health = await healthCheck(env.DB);
+      return json(health.body, health.status);
+    }
     default:
       return json({ error: "not_found" }, 404);
   }
@@ -196,7 +212,10 @@ async function verifyMagicLink(req: Request, env: Env, ip: string): Promise<Resp
   )
     .bind(await sha256Hex(token), now)
     .first<{ admin_id: string }>();
-  if (!row) return json({ error: "invalid_link" }, 400);
+  if (!row) {
+    log("auth.failed", { reason: "invalid_or_used_link" }, "warn"); // redacted: no token, no IP
+    return json({ error: "invalid_link" }, 400);
+  }
 
   const session = await createSession(env.DB, row.admin_id, now);
   await audit(env, row.admin_id, "login", null, ip);
@@ -209,10 +228,16 @@ async function currentSession(req: Request, env: Env): Promise<Response> {
   return json({ ok: true, csrf: session.csrf });
 }
 
+/** Failed authorization is a security event (ASVS 5.0 16.3.2): logged, redacted, never with the session ID. */
+function denied(req: Request, status: 401 | 403): Response {
+  log("authz.denied", { method: req.method, path: new URL(req.url).pathname, status }, "warn");
+  return json({ error: status === 401 ? "unauthorized" : "csrf" }, status);
+}
+
 async function adminExport(req: Request, env: Env, ip: string): Promise<Response> {
   const session = await readSession(env.DB, req);
-  if (!session) return json({ error: "unauthorized" }, 401);
-  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return json({ error: "csrf" }, 403);
+  if (!session) return denied(req, 401);
+  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);
 
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE status = 'active'").first<{ n: number }>();
   await audit(env, session.userId, "export_subscribers", null, ip);
@@ -221,8 +246,8 @@ async function adminExport(req: Request, env: Env, ip: string): Promise<Response
 
 async function logoutAll(req: Request, env: Env): Promise<Response> {
   const session = await readSession(env.DB, req);
-  if (!session) return json({ error: "unauthorized" }, 401);
-  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return json({ error: "csrf" }, 403);
+  if (!session) return denied(req, 401);
+  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);
   await revokeAllSessions(env.DB, session.userId);
   await audit(env, session.userId, "logout_all", null, null);
   return json({ ok: true }, 200, { "Set-Cookie": clearCookie() });
@@ -230,7 +255,7 @@ async function logoutAll(req: Request, env: Env): Promise<Response> {
 
 async function emailWebhook(req: Request, env: Env): Promise<Response> {
   const raw = await req.text(); // RAW body: verify before parsing
-  if (!(await verifyWebhook(raw, req.headers, env.WEBHOOK_SECRET))) return json({ error: "bad_signature" }, 400);
+  if (!(await verifyWebhook(raw, req.headers, [env.WEBHOOK_SECRET, env.WEBHOOK_SECRET_PREVIOUS]))) return json({ error: "bad_signature" }, 400);
 
   const id = req.headers.get("svix-id") ?? req.headers.get("webhook-id") ?? "";
   const seen = await env.DB.prepare("SELECT 1 FROM webhook_events WHERE id = ?1").bind(id).first();
