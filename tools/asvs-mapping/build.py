@@ -1,6 +1,7 @@
 import json,sys,re
 sys.path.insert(0, sys.argv[3])
 from data import R
+from mdcell import md_cell
 reqs=[r for r in json.load(open(sys.argv[1])) if r[3]<=2]
 missing=[r[2] for r in reqs if r[2] not in R]; extra=set(R)-{r[2] for r in reqs}
 assert not missing, missing
@@ -50,7 +51,7 @@ for r in reqs:
     if s[0] in "TD":
         _,para,impl,proof,ci=s
         assert len(para.split())<=15,(r[2],para)
-        out.append(f"| {r[2]} | L{r[3]} | {para} | {'Tested' if s[0]=='T' else 'Documented'} | {impl} | {proof} | {ci} |")
+        out.append(f"| {r[2]} | L{r[3]} | {md_cell(para)} | {'Tested' if s[0]=='T' else 'Documented'} | {md_cell(impl)} | {md_cell(proof)} | {md_cell(ci)} |")
 out.append("""
 ## Not covered
 
