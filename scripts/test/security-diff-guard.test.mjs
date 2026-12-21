@@ -1,0 +1,156 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { RULES, main, parseAllow, parseDiff, scanDiff } from "../security-diff-guard.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "..", "..");
+const FIX = join(HERE, "fixtures", "guard");
+const scan = (name) => scanDiff(readFileSync(join(FIX, name), "utf8"));
+const rulesOf = (list) => list.map((v) => v.rule);
+const tmp = [];
+after(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+// Every rule has a failing fixture named fail-<rule-id>.diff; it must flag that rule and nothing else.
+const EXPECTED = {
+  "fail-rls-disabled.diff": ["rls-disabled", "rls-disabled"],
+  "fail-grant-to-anon.diff": ["grant-to-anon", "grant-to-anon", "grant-to-anon"],
+  "fail-public-bucket.diff": ["public-bucket", "public-bucket", "public-bucket"],
+  "fail-csp-unsafe-script.diff": ["csp-unsafe-script", "csp-unsafe-script"],
+  "fail-next-public-secret.diff": ["next-public-secret", "next-public-secret"],
+  "fail-dangerous-html.diff": ["dangerous-html", "dangerous-html"],
+  "fail-dynamic-code.diff": ["dynamic-code", "dynamic-code"],
+  "fail-no-verify.diff": ["no-verify", "no-verify"],
+  "fail-test-skip-only.diff": ["test-skip-only", "test-skip-only", "test-skip-only"],
+  "fail-cors-wildcard-credentials.diff": ["cors-wildcard-credentials"],
+  "fail-verify-removed.diff": ["verify-removed"],
+  "fail-invariant-removed.diff": ["invariant-removed", "evidence-removed"],
+  "fail-evidence-removed.diff": ["evidence-removed"],
+};
+
+describe("security-diff-guard", () => {
+  test("every rule has a failing fixture", () => {
+    const covered = new Set(Object.values(EXPECTED).flat());
+    for (const r of RULES) assert.ok(covered.has(r.id), `no fixture for rule ${r.id}`);
+    const onDisk = readdirSync(FIX).filter((f) => f.startsWith("fail-")).sort();
+    assert.deepEqual(onDisk, Object.keys(EXPECTED).sort());
+  });
+
+  for (const [name, rules] of Object.entries(EXPECTED)) {
+    test(`flags ${name.replace(/^fail-|\.diff$/g, "")}`, () => {
+      const { violations, allowed } = scan(name);
+      assert.deepEqual(rulesOf(violations).sort(), [...rules].sort(), JSON.stringify(violations, null, 2));
+      assert.equal(allowed.length, 0);
+    });
+  }
+
+  for (const name of readdirSync(FIX).filter((f) => f.startsWith("pass-"))) {
+    test(`passes ${name.replace(/^pass-|\.diff$/g, "")}`, () => {
+      const { violations } = scan(name);
+      assert.deepEqual(violations, []);
+    });
+  }
+
+  test("reports the right file and line, including a multi-line SQL statement", () => {
+    const { violations } = scan("fail-grant-to-anon.diff");
+    assert.deepEqual(
+      violations.map((v) => `${v.file}:${v.line}`),
+      ["examples/supabase/supabase/migrations/20270101000000_change.sql:10", "examples/supabase/supabase/migrations/20270101000000_change.sql:13", "examples/supabase/supabase/migrations/20270101000000_change.sql:14"],
+    );
+  });
+
+  test("an allow comment with a reason, on the line or the line above, turns a violation into a logged exception", () => {
+    for (const name of ["allow-same-line.diff", "allow-line-above.diff"]) {
+      const { violations, allowed } = scan(name);
+      assert.deepEqual(violations, [], name);
+      assert.equal(allowed.length, 1, name);
+      assert.ok(allowed[0].reason.length > 0);
+    }
+  });
+
+  test("an allow comment without a reason, or for another rule, does not count and says why", () => {
+    const empty = scan("allow-empty-reason.diff").violations;
+    assert.deepEqual(rulesOf(empty), ["grant-to-anon"]);
+    assert.match(empty[0].hint, /no reason/);
+    const wrong = scan("allow-wrong-rule.diff").violations;
+    assert.deepEqual(rulesOf(wrong), ["grant-to-anon"]);
+    assert.match(wrong[0].hint, /names "rls-disabled"/);
+  });
+
+  test("a removal can be allowed from any added line, such as a retired entry", () => {
+    const { violations, allowed } = scan("allow-removal.diff");
+    assert.deepEqual(violations, []);
+    assert.deepEqual(rulesOf(allowed), ["invariant-removed"]);
+    assert.match(allowed[0].reason, /merged into SEC-030/);
+  });
+
+  test("parseAllow needs a rule id and keeps the reason", () => {
+    assert.deepEqual(parseAllow("x // security-guard: allow dynamic-code -- sandboxed test helper"), { rule: "dynamic-code", reason: "sandboxed test helper" });
+    assert.deepEqual(parseAllow("/* security-guard: allow dynamic-code -- why */"), { rule: "dynamic-code", reason: "why" });
+    assert.equal(parseAllow("security-guard: allow -- no id"), null);
+    assert.equal(parseAllow("security-guard: allow dynamic-code --  ").reason, "");
+  });
+
+  test("removed SQL comments are not mistaken for file headers", () => {
+    const files = parseDiff(readFileSync(join(FIX, "pass-removed-sql-comment.diff"), "utf8"));
+    assert.deepEqual(files.map((f) => [f.path, f.removed.length, f.added.length]), [
+      ["examples/supabase/supabase/migrations/20270101000000_change.sql", 2, 1],
+      ["README.md", 0, 1],
+    ]);
+  });
+
+  test("the gate files themselves pass the guard", () => {
+    const paths = [
+      "scripts/check-invariants.mjs",
+      "scripts/security-diff-guard.mjs",
+      "scripts/security-evidence.mjs",
+      ...readdirSync(HERE).filter((f) => f.endsWith(".mjs")).map((f) => `scripts/test/${f}`),
+      "security/invariants.json",
+      "security/data-inventory.json",
+      ".github/workflows/security-gates.yml",
+    ];
+    const diff = paths
+      .map((p) => {
+        const lines = readFileSync(join(ROOT, p), "utf8").replace(/\n$/, "").split("\n");
+        return [`diff --git a/${p} b/${p}`, "--- /dev/null", `+++ b/${p}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => "+" + l)].join("\n");
+      })
+      .join("\n");
+    const { violations } = scanDiff(diff);
+    assert.deepEqual(violations, []);
+  });
+
+  test("reads the diff from git against a base ref and fails on a bad commit", () => {
+    const repo = mkdtempSync(join(tmpdir(), "guard-git-"));
+    tmp.push(repo);
+    const git = (...args) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "m.sql"), "revoke all on public.t from anon;\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "feature");
+    writeFileSync(join(repo, "m.sql"), "revoke all on public.t from anon;\ngrant select on public.t to anon;\n");
+    git("commit", "-q", "-am", "widen");
+
+    const cwd = process.cwd();
+    const out = [];
+    const [log, err] = [console.log, console.error];
+    console.log = (m) => out.push(m);
+    console.error = (m) => out.push(m);
+    try {
+      process.chdir(repo);
+      assert.equal(main(["--base", "main"]), 1);
+      assert.match(out.join("\n"), /grant-to-anon {2}m\.sql:2/);
+      assert.equal(main(["--base", "does-not-exist"]), 2);
+      git("checkout", "-q", "main");
+      assert.equal(main(["--base", "main"]), 0);
+    } finally {
+      process.chdir(cwd);
+      console.log = log;
+      console.error = err;
+    }
+  });
+});

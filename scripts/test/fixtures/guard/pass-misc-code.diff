@@ -1,0 +1,20 @@
+diff --git a/examples/privacy-audit/audit.mjs b/examples/privacy-audit/audit.mjs
+--- a/examples/privacy-audit/audit.mjs
++++ b/examples/privacy-audit/audit.mjs
+@@ -10,0 +10,1 @@
++  const storage = await page.evaluate(() => Object.keys(localStorage));
+diff --git a/src/stream.ts b/src/stream.ts
+--- a/src/stream.ts
++++ b/src/stream.ts
+@@ -10,0 +10,1 @@
++reader.skip(4); // not a test file
+diff --git a/src/cdn.ts b/src/cdn.ts
+--- a/src/cdn.ts
++++ b/src/cdn.ts
+@@ -10,0 +10,1 @@
++  "Access-Control-Allow-Origin": "*", // public, no cookies
+diff --git a/src/compare.ts b/src/compare.ts
+--- a/src/compare.ts
++++ b/src/compare.ts
+@@ -10,0 +10,1 @@
++if (el.innerHTML === expected) return true;

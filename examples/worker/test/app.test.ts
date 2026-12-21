@@ -199,6 +199,15 @@ describe("admin: magic link, session, CSRF, audit log", () => {
     expect((await post("/api/admin/export", {}, h)).status).toBe(401);
   });
 
+  it("stores only the SHA-256 hash of the session ID, never the ID itself", async () => {
+    const { cookie } = await signIn();
+    const id = cookie.slice(cookie.indexOf("=") + 1);
+    const rows = await env.DB.prepare("SELECT id_hash FROM sessions").all<{ id_hash: string }>();
+    expect(rows.results).toHaveLength(1);
+    expect(rows.results[0].id_hash).toBe(await sha256Hex(id));
+    expect(rows.results[0].id_hash).not.toBe(id);
+  });
+
   it("expires idle and too-old sessions", async () => {
     const { cookie } = await signIn();
     const req = new Request(ORIGIN, { headers: { Cookie: cookie } });

@@ -49,4 +49,4 @@ Nation-state attackers, physical attacks on provider data centres, and bugs insi
 
 ---
 
-[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents)
+[← Security gates](24-security-gates.md) · [Contents](../README.md#contents)

@@ -1,0 +1,17 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,2 @@
++insert into storage.buckets (id, name, public)
++values ('avatars', 'avatars', true);
+diff --git a/app/lib/storage.ts b/app/lib/storage.ts
+--- a/app/lib/storage.ts
++++ b/app/lib/storage.ts
+@@ -10,0 +10,1 @@
++await supabase.storage.createBucket('avatars', { public: true });
+diff --git a/supabase/config.toml b/supabase/config.toml
+--- a/supabase/config.toml
++++ b/supabase/config.toml
+@@ -10,0 +10,2 @@
++[storage.buckets.avatars]
++public = true

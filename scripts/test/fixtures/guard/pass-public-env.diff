@@ -1,0 +1,7 @@
+diff --git a/examples/vercel/.env.example b/examples/vercel/.env.example
+--- a/examples/vercel/.env.example
++++ b/examples/vercel/.env.example
+@@ -10,0 +10,3 @@
++NEXT_PUBLIC_SUPABASE_ANON_KEY=
++NEXT_PUBLIC_TURNSTILE_SITE_KEY=
++SUPABASE_SERVICE_ROLE_KEY=   # server only

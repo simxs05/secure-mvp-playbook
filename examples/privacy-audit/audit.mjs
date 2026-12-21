@@ -1,13 +1,35 @@
 #!/usr/bin/env node
 /**
  * Privacy audit: load a page in a real browser and list what it actually does to the visitor.
- *   node audit.mjs https://your-site.com [--wait 4000] [--json]
+ *   node audit.mjs https://your-site.com [--wait 4000] [--json] [--inventory ../../security/data-inventory.json]
  * Reports: cookies (first/third party, expiry, flags), localStorage/sessionStorage keys,
  * and every third-party host the page contacted (fonts, analytics, embeds...).
  * Use the output to write the "Cookies" and "Who receives data" sections of your privacy policy,
  * and re-run it before every release: if the list changes, the policy must change too.
+ * With --inventory, it exits 1 if the page contacted any third-party host that the inventory does not
+ * list for the browser (see security/data-inventory.json).
  */
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+
+/** Browser-side hosts declared in a data inventory: thirdPartyHosts entries whose contactedFrom includes "browser". */
+export function allowedHostsFromInventory(inventory) {
+  const hosts = Array.isArray(inventory?.thirdPartyHosts) ? inventory.thirdPartyHosts : [];
+  return hosts.filter((h) => typeof h?.host === "string" && (h.contactedFrom ?? []).includes("browser")).map((h) => h.host);
+}
+
+/** "api.example.com" matches only itself; "*.example.com" matches any subdomain, not example.com itself. */
+export function hostAllowed(host, pattern) {
+  const h = String(host).toLowerCase().replace(/\.$/, "");
+  const p = String(pattern).toLowerCase().replace(/\.$/, "");
+  if (p.startsWith("*.")) return h.endsWith(p.slice(1)) && h.length > p.length - 1;
+  return h === p;
+}
+
+/** Third-party hosts from an audit result that no allowed pattern covers. */
+export function unlistedHosts(result, allowed) {
+  return result.thirdPartyHosts.map((t) => t.host).filter((host) => !allowed.some((p) => hostAllowed(host, p)));
+}
 
 export async function audit(url, { waitMs = 3000 } = {}) {
   // AUDIT_CHANNEL=chrome uses your installed Chrome instead of downloading a browser.
@@ -65,8 +87,21 @@ function print(r) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [url, ...rest] = process.argv.slice(2);
-  if (!url) { console.error("usage: node audit.mjs <url> [--wait ms] [--json]"); process.exit(1); }
+  if (!url) { console.error("usage: node audit.mjs <url> [--wait ms] [--json] [--inventory file]"); process.exit(1); }
   const w = rest.indexOf("--wait");
+  const inv = rest.indexOf("--inventory");
+  // Read the inventory before launching the browser, so a bad path fails fast.
+  const allowed = inv >= 0 ? allowedHostsFromInventory(JSON.parse(readFileSync(rest[inv + 1], "utf8"))) : null;
   const r = await audit(url, { waitMs: w >= 0 ? Number(rest[w + 1]) : 3000 });
   rest.includes("--json") ? console.log(JSON.stringify(r, null, 2)) : print(r);
+  if (allowed) {
+    const extra = unlistedHosts(r, allowed);
+    if (extra.length) {
+      console.error(`Third-party hosts not in the inventory (${extra.length}): ${extra.join(", ")}`);
+      console.error("Add each one to the inventory (and the privacy policy) or remove it from the page.");
+      process.exitCode = 1;
+    } else {
+      console.error("Every third-party host is in the inventory.");
+    }
+  }
 }

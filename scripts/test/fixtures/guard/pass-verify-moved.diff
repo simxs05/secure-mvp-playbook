@@ -1,0 +1,12 @@
+diff --git a/examples/worker/src/index.ts b/examples/worker/src/index.ts
+--- a/examples/worker/src/index.ts
++++ b/examples/worker/src/index.ts
+@@ -258,1 +258,1 @@
+-  if (!(await verifyWebhook(raw, req.headers, [env.WEBHOOK_SECRET, env.WEBHOOK_SECRET_PREVIOUS]))) return json({ error: "bad_signature" }, 400);
++  if (!(await checkProviderWebhook(raw, req, env))) return json({ error: "bad_signature" }, 400);
+diff --git a/examples/worker/src/webhooks.ts b/examples/worker/src/webhooks.ts
+--- /dev/null
++++ b/examples/worker/src/webhooks.ts
+@@ -0,0 +1,2 @@
++export const checkProviderWebhook = (raw: string, req: Request, env: Env) =>
++  verifyWebhook(raw, req.headers, [env.WEBHOOK_SECRET, env.WEBHOOK_SECRET_PREVIOUS]);

@@ -1,0 +1,7 @@
+diff --git a/examples/worker/test/app.test.ts b/examples/worker/test/app.test.ts
+--- a/examples/worker/test/app.test.ts
++++ b/examples/worker/test/app.test.ts
+@@ -10,0 +10,3 @@
++  it.only("runs just this one", async () => {
++describe.skip("webhooks", () => {
++  xit("rejects bad signatures", () => {});

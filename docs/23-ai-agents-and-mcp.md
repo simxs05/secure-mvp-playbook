@@ -129,4 +129,4 @@ OWASP MCP Security Cheat Sheet (cheatsheetseries.owasp.org) · OWASP Top 10 for 
 
 ---
 
-[← Advanced techniques](22-advanced-techniques.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Advanced techniques](22-advanced-techniques.md) · [Contents](../README.md#contents) · [Security gates →](24-security-gates.md)

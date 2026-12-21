@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "description": "Security invariants for the example code in this repo. Each one names the tests that fail if it breaks. scripts/check-invariants.mjs verifies that every referenced test exists; scripts/security-evidence.mjs reports which ones actually ran and passed. Rules for changing this file: security/README.md.",
+  "suites": {
+    "worker": { "runner": "vitest", "dir": "examples/worker", "ci": "test.yml job examples; security-gates.yml job evidence" },
+    "vercel": { "runner": "vitest", "dir": "examples/vercel", "ci": "test.yml job vercel; security-gates.yml job evidence" },
+    "supabase": { "runner": "pgtap", "dir": "examples/supabase", "ci": "test.yml job supabase" },
+    "privacy-audit": { "runner": "node-test", "dir": "examples/privacy-audit", "ci": "test.yml job privacy-audit; security-gates.yml job evidence" }
+  },
+  "invariants": [
+    {
+      "id": "SEC-001",
+      "title": "Every table in public and app has row level security enabled and forced",
+      "rationale": "A table without RLS is readable and writable by anyone holding the public anon key. Forcing RLS also binds the table owner, so a function owned by that role cannot bypass the policies by accident.",
+      "severity": "critical",
+      "asvs": ["8.3.1", "8.2.2"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "RLS is enabled on every table in public and app" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "RLS is forced on every table in public and app" }
+      ]
+    },
+    {
+      "id": "SEC-002",
+      "title": "Views in public run with the caller's rights (security_invoker)",
+      "rationale": "A view without security_invoker runs as its owner and skips the RLS policies of the tables underneath, which leaks every tenant's rows.",
+      "severity": "critical",
+      "asvs": ["8.3.1"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "every public view is security_invoker" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "security_invoker view still applies RLS" }
+      ]
+    },
+    {
+      "id": "SEC-003",
+      "title": "One tenant can never read or write another tenant's rows",
+      "rationale": "Cross-tenant access is the worst failure of a multi-tenant app: one customer sees another's data.",
+      "severity": "critical",
+      "asvs": ["8.2.2", "8.4.1", "2.2.2"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A cannot read tenant B documents" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A sees only its own documents" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A sees only its own org" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot write into another tenant" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot spoof another author" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "staff-only table is not readable" }
+      ]
+    },
+    {
+      "id": "SEC-004",
+      "title": "anon and PUBLIC hold no table, view, sequence or column privileges",
+      "rationale": "Grants are the first gate and RLS the second. With no grants to anon, a missing or wrong policy cannot expose data to unauthenticated callers.",
+      "severity": "critical",
+      "asvs": ["13.2.2", "8.2.3", "16.4.2"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon and PUBLIC hold no privileges on any table, view or sequence" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon and PUBLIC hold no column privileges" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon cannot read documents" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon cannot even see the app schema" }
+      ]
+    },
+    {
+      "id": "SEC-005",
+      "title": "anon can execute no function in public or app",
+      "rationale": "Functions are exposed as RPC endpoints. An executable SECURITY DEFINER function is a way around RLS for anyone with the anon key.",
+      "severity": "critical",
+      "asvs": ["8.2.1", "13.2.2"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon can execute no function in public or app" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "anon cannot execute helper functions" }
+      ]
+    },
+    {
+      "id": "SEC-006",
+      "title": "authenticated holds only the intended table, column and function privileges",
+      "rationale": "Least privilege for signed-in users: no TRUNCATE (it bypasses RLS), no column a client should not set, and only allow-listed functions.",
+      "severity": "high",
+      "asvs": ["8.2.1", "8.2.3", "13.2.2", "15.3.3"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated holds only the intended table privileges" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated holds only the intended column privileges" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated can execute only the allow-listed functions" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated cannot TRUNCATE (it bypasses RLS)" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "only the server can purge rate-limit data" }
+      ]
+    },
+    {
+      "id": "SEC-007",
+      "title": "Default privileges give anon and authenticated nothing on future objects",
+      "rationale": "Without this, every table created by a later migration starts out granted to the API roles, and the next migration silently reopens the database.",
+      "severity": "high",
+      "asvs": ["13.2.2"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "default privileges give anon and authenticated nothing on future objects" }
+      ]
+    },
+    {
+      "id": "SEC-008",
+      "title": "Every SECURITY DEFINER function pins a safe search_path",
+      "rationale": "A SECURITY DEFINER function with an open search_path can be tricked into calling an attacker's object with the owner's rights.",
+      "severity": "high",
+      "asvs": ["8.3.1"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "every SECURITY DEFINER function pins search_path" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "no SECURITY DEFINER function puts public, $user or pg_temp on its search_path" }
+      ]
+    },
+    {
+      "id": "SEC-009",
+      "title": "Missing identity fails closed in the database",
+      "rationale": "Empty or missing JWT claims must mean no rows, not an error that a client might retry around and not a null that matches everything.",
+      "severity": "high",
+      "asvs": ["16.5.3"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "empty JWT claims see nothing and do not error" }
+      ]
+    },
+    {
+      "id": "SEC-010",
+      "title": "The service-role key and other secrets never reach client code",
+      "rationale": "The service-role key bypasses RLS. In a browser bundle or a NEXT_PUBLIC_ variable it gives every visitor full database access.",
+      "severity": "critical",
+      "asvs": ["13.3.1"],
+      "evidence": [
+        { "suite": "vercel", "file": "examples/vercel/test/bundle-check.test.ts", "test": "fails on a service-role JWT and prints file:line without the key" },
+        { "suite": "vercel", "file": "examples/vercel/test/bundle-check.test.ts", "test": "recognises the other secret formats" },
+        { "suite": "vercel", "file": "examples/vercel/test/bundle-check.test.ts", "test": "refuses to pass when there is nothing to scan" },
+        { "suite": "vercel", "file": "examples/vercel/test/bundle-check.test.ts", "test": "passes a clean bundle, including the public anon key" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "refuses to read server secrets through NEXT_PUBLIC_" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "flags NEXT_PUBLIC_ variables that look like secrets" }
+      ]
+    },
+    {
+      "id": "SEC-011",
+      "title": "Webhooks verify the signature over the raw body and reject replays",
+      "rationale": "An unsigned webhook endpoint lets anyone forge provider events. A signature without a timestamp window or event-ID deduplication lets an attacker replay a real event.",
+      "severity": "critical",
+      "asvs": ["13.2.1", "11.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "accepts a valid signature" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "rejects a tampered body" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "rejects replays outside the 5-minute window" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "rejects missing headers" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "accepts the previous secret while a rotation is in progress, and only then" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects bad signatures and old timestamps" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "unsubscribes on a complaint, and processes each event only once" }
+      ]
+    },
+    {
+      "id": "SEC-012",
+      "title": "State-changing routes require a valid CSRF token and a same-origin request",
+      "rationale": "A cookie session is sent by the browser on cross-site requests. Without Fetch Metadata, Origin and token checks, another site can act as the signed-in admin.",
+      "severity": "critical",
+      "asvs": ["3.5.1", "3.5.3"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "blocks cross-site requests even with a token" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "falls back to Origin when Fetch Metadata is missing" },
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "blocks a wrong token" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "requires a session and a valid CSRF token for state-changing actions" },
+        { "suite": "worker", "file": "examples/worker/test/property.test.ts", "test": "rejects every state-changing request from another origin, whatever the token" }
+      ]
+    },
+    {
+      "id": "SEC-013",
+      "title": "Session IDs and one-time tokens are stored only as hashes",
+      "rationale": "A leaked database dump or backup must not contain usable session IDs, magic links or confirmation tokens.",
+      "severity": "high",
+      "asvs": ["6.5.2", "7.2.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "stores only the SHA-256 hash of the session ID, never the ID itself" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "creates a pending subscriber, emails a link, and confirms once" }
+      ]
+    },
+    {
+      "id": "SEC-014",
+      "title": "Session cookies use the __Host- prefix with Secure, HttpOnly and SameSite",
+      "rationale": "These flags stop scripts from reading the cookie, stop it from travelling over plain HTTP or to subdomains, and limit cross-site sending.",
+      "severity": "high",
+      "asvs": ["3.3.1", "3.3.2", "3.3.3", "3.3.4"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "uses the __Host- prefix and strict flags" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "uses each magic link once and sets a hardened cookie" }
+      ]
+    },
+    {
+      "id": "SEC-015",
+      "title": "Sessions expire on idle and absolute timeouts and can be revoked everywhere",
+      "rationale": "A stolen session must stop working on its own, and the owner must be able to end every session at once.",
+      "severity": "high",
+      "asvs": ["7.3.1", "7.3.2", "7.4.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "expires idle and too-old sessions" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "signs out everywhere" }
+      ]
+    },
+    {
+      "id": "SEC-016",
+      "title": "Sign-in and confirmation tokens are random, single-use and short-lived",
+      "rationale": "Guessable, reusable or long-lived links turn a forwarded or logged email into account access.",
+      "severity": "high",
+      "asvs": ["6.4.1", "6.5.1", "6.5.4", "6.5.5", "7.2.3"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "makes unique 256-bit base64url tokens" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "uses each magic link once and sets a hardened cookie" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "expires sign-in links after at most 10 minutes" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects expired confirmation tokens" }
+      ]
+    },
+    {
+      "id": "SEC-017",
+      "title": "The CSP has no 'unsafe-inline' in script-src and uses a nonce",
+      "rationale": "'unsafe-inline' in script-src turns any HTML injection into script execution, which makes the CSP useless against XSS.",
+      "severity": "high",
+      "asvs": ["3.4.3", "3.4.6"],
+      "evidence": [
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "pins connect-src to one database host and uses a nonce" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "sends security headers on every response" }
+      ]
+    },
+    {
+      "id": "SEC-018",
+      "title": "Baseline security headers are sent on every response",
+      "rationale": "HSTS, nosniff, Referrer-Policy, frame-ancestors and no-store are cheap and stop whole classes of attacks: downgrade, MIME confusion, referrer leaks, clickjacking and cached personal data.",
+      "severity": "medium",
+      "asvs": ["3.2.1", "3.4.1", "3.4.4", "3.4.5", "14.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "sends security headers on every response" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "sets the baseline headers" }
+      ]
+    },
+    {
+      "id": "SEC-019",
+      "title": "Redirect targets are same-origin only and unknown routes need a session",
+      "rationale": "An open redirect in ?next= makes phishing links look like your domain. A route that is neither public nor protected by default is an undocumented way in.",
+      "severity": "medium",
+      "asvs": ["1.2.2", "3.7.2", "6.3.4"],
+      "evidence": [
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "blocks open redirects in ?next=" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "returns JSON 401 for APIs and a redirect for pages" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "classifies machine, public and protected paths" }
+      ]
+    },
+    {
+      "id": "SEC-020",
+      "title": "Cron and machine endpoints require a strong secret and fail closed",
+      "rationale": "A cron route anyone can call is a public endpoint that runs privileged jobs. A missing secret must lock the route, not open it.",
+      "severity": "high",
+      "asvs": ["13.2.1", "13.2.3", "16.5.3"],
+      "evidence": [
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "accepts the right bearer secret" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "rejects a wrong secret" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "fails closed when the secret is not configured" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "refuses weak secrets" }
+      ]
+    },
+    {
+      "id": "SEC-021",
+      "title": "The cost cap reserves budget atomically and fails closed",
+      "rationale": "Paid APIs (email, AI) can be abused into a large bill. The cap must refuse once reached, including under concurrent requests, and alert someone.",
+      "severity": "high",
+      "asvs": ["2.3.2", "2.3.4", "15.2.2", "16.5.3"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "reserves budget atomically and fails closed at the cap" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "does not overspend under concurrent reservations" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "a refusal at the cost cap raises one alert, then counts the rest" }
+      ]
+    },
+    {
+      "id": "SEC-022",
+      "title": "Abuse-prone endpoints are rate limited and bot checked, in the app and in the database",
+      "rationale": "Sign-up and sign-in forms are used for spam, inbox bombing and credential attacks. The database limit holds even when the API layer is bypassed.",
+      "severity": "high",
+      "asvs": ["2.4.1", "6.3.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rate limits per IP" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "limits sign-in emails per address across many IPs" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "requires the bot check" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "inserts up to the limit succeed" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "database-level rate limit holds even if the API is bypassed" }
+      ]
+    },
+    {
+      "id": "SEC-023",
+      "title": "The audit log hash chain verifies, and a broken chain raises an alert",
+      "rationale": "An attacker with database access edits or deletes log rows to hide what they did. The hash chain makes that detectable, and the scheduled check makes sure someone finds out.",
+      "severity": "high",
+      "asvs": ["11.4.3", "16.4.2", "16.3.4"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "verifies an intact chain" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "detects an edited row" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "detects a deleted middle row" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "does not fork under concurrent appends" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "verifies across pages" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "the scheduled check alerts when the audit chain is broken" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "every insert is audited" }
+      ]
+    },
+    {
+      "id": "SEC-024",
+      "title": "Logs and alerts redact personal data and secrets",
+      "rationale": "Logs are copied to more places and kept longer than the database. Emails, IPs, tokens and keys in logs are a breach waiting to happen.",
+      "severity": "high",
+      "asvs": ["16.2.5", "14.2.4", "16.3.1", "16.3.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "scrubs emails, IPs, bearer tokens, JWTs and known key formats from strings" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "drops the value of tokens in query strings and cookies but keeps the names" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "drops sensitive fields whole, at any depth, and keeps the rest" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "reduces errors to name and scrubbed message" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "logs failed sign-ins and denied admin requests without the token or session" },
+        { "suite": "worker", "file": "examples/worker/test/property.test.ts", "test": "emails embedded anywhere in a string are removed" },
+        { "suite": "worker", "file": "examples/worker/test/property.test.ts", "test": "values under sensitive keys never survive, at any nesting depth" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "stores no raw email in rate-limit keys" }
+      ]
+    },
+    {
+      "id": "SEC-025",
+      "title": "No third-party hosts beyond the declared inventory",
+      "rationale": "Every third-party host receives the visitor's IP address and must be named in the privacy policy. connect-src is pinned to one database host, alerts carry no raw personal data, and the privacy audit fails on any host missing from security/data-inventory.json.",
+      "severity": "high",
+      "asvs": ["14.2.3", "13.1.1"],
+      "evidence": [
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "pins connect-src to one database host and uses a nonce" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "sends one signed, Slack-compatible message without raw personal data" },
+        { "suite": "privacy-audit", "file": "examples/privacy-audit/test/audit.test.mjs", "test": "finds cookies, storage and third-party hosts" },
+        { "suite": "privacy-audit", "file": "examples/privacy-audit/test/inventory.test.mjs", "test": "fails on a third-party host that is not in the inventory" },
+        { "suite": "privacy-audit", "file": "examples/privacy-audit/test/inventory.test.mjs", "test": "matches exact hosts and *. wildcards, nothing looser" }
+      ]
+    },
+    {
+      "id": "SEC-026",
+      "title": "Errors and health checks reveal nothing internal",
+      "rationale": "Stack traces and detailed health output tell an attacker which components and versions to target.",
+      "severity": "medium",
+      "asvs": ["16.5.1", "13.4.5", "15.3.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "turns a thrown error into a generic 500, counts it, and logs it without personal data" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "reports a database failure as 503 without any detail" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "GET /healthz answers {ok, db} and nothing else" }
+      ]
+    },
+    {
+      "id": "SEC-027",
+      "title": "Development mode cannot run in production by accident",
+      "rationale": "Mock mode writes email to a table and accepts a fake bot check. It must refuse to start unless explicitly allowed.",
+      "severity": "high",
+      "asvs": ["13.4.2", "15.2.3", "13.2.3"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses to run in mock mode unless mock mode is explicitly allowed" }
+      ]
+    },
+    {
+      "id": "SEC-028",
+      "title": "Untrusted input is validated before it reaches HTML, email headers or the parser",
+      "rationale": "Line breaks in an address inject mail headers, markup in a token injects HTML, and an unbounded body exhausts memory before validation runs.",
+      "severity": "medium",
+      "asvs": ["1.2.1", "1.3.11", "2.2.1", "15.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects line breaks in email addresses (no header injection into outgoing mail)" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses link tokens that could carry markup into the interstitial page" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects oversized bodies before parsing" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "rejects oversized bodies with 413 and wrong content types with 415" }
+      ]
+    },
+    {
+      "id": "SEC-029",
+      "title": "Personal data encrypted per user becomes unreadable when the key is shredded",
+      "rationale": "Crypto-shredding is how deletion reaches backups. Tampering must be detected and one user's key must never decrypt another's data.",
+      "severity": "medium",
+      "asvs": ["11.3.2", "11.3.3", "14.2.4", "11.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "round-trips and stores only the wrapped key, never the plaintext" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "rejects tampered ciphertext" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "does not let one user's key decrypt another user's data" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "makes data unreadable after shredding and records the shredding" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "re-wraps every data key under a new DATA_KEK without losing data" }
+      ]
+    }
+  ]
+}

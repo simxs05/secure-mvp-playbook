@@ -1,0 +1,10 @@
+diff --git a/app/post.tsx b/app/post.tsx
+--- a/app/post.tsx
++++ b/app/post.tsx
+@@ -10,0 +10,1 @@
++  return <div dangerouslySetInnerHTML={{ __html: post.body }} />;
+diff --git a/src/render.ts b/src/render.ts
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -10,0 +10,1 @@
++el.innerHTML = userInput;

@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "description": "Every personal-data field the example code stores, and every third-party host it contacts. Built from the migrations and source in examples/. Lawful bases are suggestions for the example's purposes under GDPR Art. 6, not legal advice: confirm them for your own product. 'Retention' says what the example code actually enforces; where it enforces nothing, it says so.",
+  "personalData": [
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table subscribers",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["email", "created_at", "confirmed_at", "status"],
+      "purpose": "Newsletter with double opt-in; created_at and confirmed_at are the record of consent; status keeps the suppression list (unsubscribed, complained, bounced).",
+      "lawfulBasis": "Consent (Art. 6(1)(a)) for sending; legitimate interests (Art. 6(1)(f)) for keeping a suppression record so the address is never mailed again.",
+      "retention": "Not enforced by the example: rows stay until deleted, and suppressed addresses are kept on purpose. docs/10-privacy-and-gdpr.md suggests deleting unconfirmed sign-ups after 7 days.",
+      "notes": "Confirmation tokens are stored only as SHA-256 hashes (token_hash)."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table admins",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["id", "email"],
+      "purpose": "Admin sign-in by magic link.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)): operating and securing the admin account.",
+      "retention": "Not enforced by the example: rows stay until the admin is removed."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table sessions",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["user_id", "created_at", "last_seen_at"],
+      "purpose": "Keeping an admin signed in.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)); strictly necessary for the service the user asked for.",
+      "retention": "A session row is deleted when it is next read after 30 minutes idle or 8 hours total, and all of a user's rows on sign-out everywhere. The example has no sweep job, so rows that are never read again stay.",
+      "notes": "Only the SHA-256 hash of the session ID is stored (id_hash)."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table magic_links",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["admin_id", "expires_at", "used_at"],
+      "purpose": "Single-use sign-in links.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
+      "retention": "Links expire after 10 minutes and work once; the example does not delete the rows.",
+      "notes": "Only the SHA-256 hash of the link token is stored."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table rate_limits",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["key"],
+      "purpose": "Abuse prevention: per-IP and per-email limits on sign-up and sign-in.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)): security and abuse prevention.",
+      "retention": "purgeRateLimits() in examples/worker/src/rate-limit.ts deletes old windows, but the example does not schedule it.",
+      "notes": "Keys hold the raw client IP (sub:ip:, magic:ip:) and the SHA-256 of the email address (sub:email:, magic:email:), or a keyed hash of the IP for honeypot hits. A plain SHA-256 of an email is pseudonymous, still personal data."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table audit_log",
+      "source": "examples/worker/migrations/0001_init.sql, examples/worker/migrations/0002_advanced.sql",
+      "fields": ["actor", "action", "target", "ip", "detail", "at"],
+      "purpose": "Security audit trail, tamper-evident through a hash chain.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)): security and accountability.",
+      "retention": "Not enforced by the example. docs/10-privacy-and-gdpr.md suggests 12 months.",
+      "notes": "ip holds a keyed hash (IP_HASH_KEY), never a raw IP."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table user_keys",
+      "source": "examples/worker/migrations/0002_advanced.sql",
+      "fields": ["user_id", "wrapped_key", "created_at"],
+      "purpose": "Crypto-shredding: one data key per user, stored wrapped with the master key.",
+      "lawfulBasis": "Same basis as the data the key encrypts.",
+      "retention": "Deleted when the user's data is shredded; ciphertext then becomes unreadable."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table outbox",
+      "source": "examples/worker/migrations/0001_init.sql",
+      "fields": ["to_addr", "subject", "body"],
+      "purpose": "Mock mode only: outgoing email is written here instead of being sent.",
+      "lawfulBasis": "Not applicable in production: the table must stay empty there.",
+      "retention": "Not enforced. Mock mode refuses to run unless ALLOW_MOCK is set."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare Workers logs",
+      "source": "examples/worker/src/observability.ts",
+      "fields": ["event", "redacted fields", "keyed IP hash (honeypot hits)"],
+      "purpose": "Operations and security monitoring.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
+      "retention": "Set by the logging platform: check current docs.",
+      "notes": "Emails, IPs, tokens, JWTs and known key formats are scrubbed before a line is written."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Postgres, table public.memberships",
+      "source": "examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql",
+      "fields": ["user_id", "org_id", "role"],
+      "purpose": "Which user belongs to which tenant, and with which role.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)): providing the service.",
+      "retention": "Not enforced by the example; rows are deleted with their org (on delete cascade)."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Postgres, table public.documents",
+      "source": "examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql",
+      "fields": ["created_by", "title", "body", "created_at"],
+      "purpose": "Tenant content. title and body are free text and may contain personal data.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)).",
+      "retention": "Not enforced by the example; rows are deleted with their org."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Postgres, table public.orgs",
+      "source": "examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql",
+      "fields": ["name"],
+      "purpose": "Tenant name; for a sole trader this can be a person's name.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)).",
+      "retention": "Not enforced by the example."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Postgres, table public.audit_log",
+      "source": "examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql",
+      "fields": ["actor", "action", "target", "at"],
+      "purpose": "Audit trail written by a trigger on every document insert.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
+      "retention": "Not enforced by the example."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Postgres, table public.rate_hits",
+      "source": "examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql",
+      "fields": ["key"],
+      "purpose": "Database-level rate limit per user; the key contains the user ID.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
+      "retention": "app.purge_rate_hits(interval) deletes old rows (default older than 1 day); only the server role can run it, and the example does not schedule it."
+    },
+    {
+      "example": "supabase",
+      "store": "Supabase Auth (auth schema, managed by the platform)",
+      "source": "not in the example migrations",
+      "fields": ["email and the other auth.users columns"],
+      "purpose": "Sign-in, managed by Supabase Auth.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)).",
+      "retention": "Platform-managed: check current docs."
+    }
+  ],
+  "notPersonal": [
+    { "store": "D1 csp_reports", "reason": "Trimmed to origin and path, no query strings, IPs or user agents (examples/worker/src/csp-report.ts)." },
+    { "store": "D1 spend, alert_state, error_counts, webhook_events", "reason": "Amounts, counters and provider event IDs only." }
+  ],
+  "thirdPartyHosts": [
+    {
+      "host": "challenges.cloudflare.com",
+      "processor": "Cloudflare Turnstile",
+      "purpose": "Bot check: the browser loads the widget, and the Worker validates the token (examples/worker/src/turnstile.ts).",
+      "contactedFrom": ["browser", "server"],
+      "dataShared": "Visitor IP address and browser signals (widget); the token and client IP (siteverify)."
+    },
+    {
+      "host": "api.resend.com",
+      "processor": "Resend (email delivery)",
+      "purpose": "Sending confirmation and sign-in emails in live mode (examples/worker/src/email.ts).",
+      "contactedFrom": ["server"],
+      "dataShared": "Recipient email address, subject and body."
+    },
+    {
+      "host": "*.supabase.co",
+      "processor": "Supabase",
+      "purpose": "The app's database API. connect-src allows exactly one host, set by DB_HOST (examples/vercel/lib/security-headers.ts).",
+      "contactedFrom": ["browser", "server"],
+      "dataShared": "Visitor IP address, session token, and the app data the user reads and writes."
+    },
+    {
+      "host": "cdn.example.com",
+      "processor": "Placeholder image CDN",
+      "purpose": "The only remote image host allowed in examples/vercel/next.config.ts. Replace it with your real host or remove it.",
+      "contactedFrom": ["browser"],
+      "dataShared": "Visitor IP address."
+    }
+  ],
+  "configurableHosts": [
+    {
+      "setting": "ALERT_WEBHOOK_URL",
+      "source": "examples/worker/src/observability.ts",
+      "note": "Alerts go to whatever https URL you configure (for example a chat webhook). Add its host to thirdPartyHosts with contactedFrom [\"server\"] when you set it. Alerts carry no raw personal data."
+    }
+  ]
+}
