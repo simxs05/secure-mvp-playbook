@@ -112,7 +112,7 @@ flowchart LR
 
 **Simon Kostorrizos** · Athens, Greece · IT, systems and security-minded engineering
 
-I build, secure and run the systems small teams depend on: internal tools and web apps, cloud infrastructure, CRM and automation, email infrastructure, and AI workflows with a human in the loop. Most recently I was Head of RevOps & IT at a B2B agency, where I owned the technical side end to end, from infrastructure and access control to the production platform every client ran on.
+I build, secure and run the systems small teams depend on: internal tools and web apps, cloud infrastructure, CRM and automation, email infrastructure, and AI workflows with a human in the loop. Most recently I was a RevOps & IT engineer at a B2B agency, where I built the technical side end to end, from infrastructure and access control to the production platform every client ran on.
 
 What I care about:
 
