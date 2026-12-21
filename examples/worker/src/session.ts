@@ -13,6 +13,18 @@ export function clearCookie(): string {
   return `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`;
 }
 
+/**
+ * Sent with every sign-out (ASVS 5.0 14.3.1): the browser drops this origin's cookies, storage and cache,
+ * so cached pages and anything the front end kept in localStorage or IndexedDB go too. Browsers honour it
+ * only over HTTPS. The front end should still clear its own state, in case the request never arrives.
+ */
+export const CLEAR_SITE_DATA = '"cache", "cookies", "storage"';
+
+/** Headers for a sign-out response: expire the cookie and clear site data. */
+export function signOutHeaders(): Record<string, string> {
+  return { "Set-Cookie": clearCookie(), "Clear-Site-Data": CLEAR_SITE_DATA };
+}
+
 export function readCookie(req: Request): string | null {
   const m = (req.headers.get("Cookie") ?? "").match(/(?:^|;\s*)__Host-sid=([A-Za-z0-9_-]+)/);
   return m ? m[1] : null;
@@ -53,6 +65,12 @@ export async function readSession(db: D1Database, req: Request, now = Date.now()
   }
   await db.prepare("UPDATE sessions SET last_seen_at = ?2 WHERE id_hash = ?1").bind(hash, now).run();
   return { userId: row.user_id, csrf: row.csrf_token };
+}
+
+/** Ends only the session that made the request. */
+export async function revokeSession(db: D1Database, req: Request): Promise<void> {
+  const id = readCookie(req);
+  if (id) await db.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(id)).run();
 }
 
 /** "Sign out everywhere": also call on password reset, lockout and privilege change. */

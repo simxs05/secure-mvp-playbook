@@ -3,12 +3,14 @@
  *   POST /api/subscribe              signup: size limit, honeypot, bot check, rate limits, double opt-in, suppression
  *   GET  /api/confirm?token=         interstitial page only (email scanners prefetch links; GET must not consume)
  *   POST /api/confirm                consumes the single-use, expiring, hashed token
- *   POST /api/admin/magic-link       sign-in link: bot check, per-IP and per-email limits, same answer either way
+ *   POST /api/admin/magic-link       sign-in link: bot check, per-IP and per-email limits, same answer either way;
+ *                                    a new link revokes that admin's older unused links
  *   GET  /api/admin/verify?token=    interstitial page only
  *   POST /api/admin/verify           consumes the link -> __Host- session cookie + CSRF token
  *   GET  /api/admin/session          returns the CSRF token for the current session (SPA reloads)
  *   POST /api/admin/export           protected: session + CSRF, written to the audit log
- *   POST /api/admin/logout-all       "sign out everywhere"
+ *   POST /api/admin/logout           ends this session, Clear-Site-Data
+ *   POST /api/admin/logout-all       "sign out everywhere", Clear-Site-Data
  *   POST /api/webhooks/email         signature on the raw body, replay window, atomic + idempotent processing
  *   POST /csp-report                 CSP violation reports: size-limited, trimmed, capped per day
  *   GET  /healthz                    {ok, db} for uptime checks, nothing else
@@ -28,7 +30,7 @@ import { healthCheck, log, recordServerError, runScheduledChecks } from "./obser
 import { html, json, withCspReporting } from "./headers";
 import { handleHoneypot, isCanaryKey, isHoneypotPath, presentedKey } from "./honeytoken";
 import { rateLimit } from "./rate-limit";
-import { clearCookie, createSession, readSession, revokeAllSessions, sessionCookie } from "./session";
+import { createSession, readSession, revokeAllSessions, revokeSession, sessionCookie, signOutHeaders } from "./session";
 import { verifyTurnstile } from "./turnstile";
 import { verifyWebhook } from "./webhook-verify";
 
@@ -90,6 +92,8 @@ async function route(req: Request, env: Env, url: URL, ip: string): Promise<Resp
       return await currentSession(req, env);
     case "POST /api/admin/export":
       return await adminExport(req, env, ip);
+    case "POST /api/admin/logout":
+      return await logout(req, env);
     case "POST /api/admin/logout-all":
       return await logoutAll(req, env);
     case "POST /api/webhooks/email":
@@ -194,9 +198,17 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<
   const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
   if (admin) {
     const token = randomToken();
-    await env.DB.prepare("INSERT INTO magic_links (token_hash, admin_id, expires_at) VALUES (?1, ?2, ?3)")
-      .bind(await sha256Hex(token), admin.id, Date.now() + MAGIC_TTL_MS)
-      .run();
+    // ASVS 5.0 6.6.2: a link belongs to the request that created it. Issuing a new one deletes that admin's
+    // older unused links in the same transaction, so a link from an earlier request (an old email, a
+    // forwarded message, an inbox someone else can read) can't be used once a newer one exists.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM magic_links WHERE admin_id = ?1 AND used_at IS NULL").bind(admin.id),
+      env.DB.prepare("INSERT INTO magic_links (token_hash, admin_id, expires_at) VALUES (?1, ?2, ?3)").bind(
+        await sha256Hex(token),
+        admin.id,
+        Date.now() + MAGIC_TTL_MS,
+      ),
+    ]);
     await sendEmail(env, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
   }
   return json({ ok: true }, 202); // identical response either way
@@ -250,7 +262,16 @@ async function logoutAll(req: Request, env: Env): Promise<Response> {
   if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);
   await revokeAllSessions(env.DB, session.userId);
   await audit(env, session.userId, "logout_all", null, null);
-  return json({ ok: true }, 200, { "Set-Cookie": clearCookie() });
+  return json({ ok: true }, 200, signOutHeaders());
+}
+
+async function logout(req: Request, env: Env): Promise<Response> {
+  const session = await readSession(env.DB, req);
+  if (!session) return denied(req, 401);
+  if (!checkCsrf(req, env.APP_ORIGIN, session.csrf)) return denied(req, 403);
+  await revokeSession(env.DB, req);
+  await audit(env, session.userId, "logout", null, null);
+  return json({ ok: true }, 200, signOutHeaders());
 }
 
 async function emailWebhook(req: Request, env: Env): Promise<Response> {

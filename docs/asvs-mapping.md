@@ -8,12 +8,12 @@ ASVS 5.0.0 has 345 requirements: 70 at Level 1 and 183 at Level 2 (Level 3 is no
 
 | Chapter | Requirements (L1 / L2) | Tested | Documented | Not covered | Out of scope | Why out of scope |
 | --- | --- | --- | --- | --- | --- | --- |
-| V1 Encoding and Sanitization | 8 / 19 | 3 / 1 | 2 / 2 | 1 / 4 | 2 / 12 | feature not present, not applicable to these stacks |
+| V1 Encoding and Sanitization | 8 / 19 | 3 / 2 | 2 / 1 | 1 / 4 | 2 / 12 | feature not present, not applicable to these stacks |
 | V2 Validation and Business Logic | 4 / 7 | 3 / 3 | 1 / 2 | 0 / 2 | 0 / 0 |  |
 | V3 Web Frontend Security | 8 / 11 | 6 / 8 | 1 / 1 | 0 / 1 | 1 / 1 | feature not present, not applicable |
 | V4 API and Web Service | 2 / 8 | 1 / 0 | 0 / 2 | 0 / 1 | 1 / 5 | feature not present, platform-managed |
-| V5 File Handling | 4 / 5 | 0 / 0 | 4 / 3 | 0 / 2 | 0 / 0 |  |
-| V6 Authentication | 13 / 22 | 2 / 5 | 6 / 7 | 0 / 5 | 5 / 5 | feature not present, not applicable, passwordless design, platform-managed |
+| V5 File Handling | 4 / 5 | 3 / 2 | 1 / 2 | 0 / 1 | 0 / 0 |  |
+| V6 Authentication | 13 / 22 | 2 / 6 | 6 / 7 | 0 / 4 | 5 / 5 | feature not present, not applicable, passwordless design, platform-managed |
 | V7 Session Management | 6 / 12 | 4 / 2 | 2 / 5 | 0 / 3 | 0 / 2 | feature not present |
 | V8 Authorization | 4 / 3 | 3 / 2 | 1 / 1 | 0 / 0 | 0 / 0 |  |
 | V9 Self-contained Tokens | 4 / 3 | 0 / 0 | 0 / 0 | 0 / 0 | 4 / 3 | no self-contained tokens in example code |
@@ -21,11 +21,11 @@ ASVS 5.0.0 has 345 requirements: 70 at Level 1 and 183 at Level 2 (Level 3 is no
 | V11 Cryptography | 3 / 11 | 3 / 3 | 0 / 6 | 0 / 2 | 0 / 0 |  |
 | V12 Secure Communication | 3 / 6 | 1 / 1 | 0 / 0 | 0 / 0 | 2 / 5 | feature not present, platform-managed |
 | V13 Configuration | 1 / 12 | 0 / 6 | 0 / 5 | 0 / 0 | 1 / 1 | platform-managed |
-| V14 Data Protection | 2 / 7 | 0 / 4 | 1 / 3 | 1 / 0 | 0 / 0 |  |
+| V14 Data Protection | 2 / 7 | 1 / 4 | 1 / 3 | 0 / 0 | 0 / 0 |  |
 | V15 Secure Coding and Architecture | 3 / 10 | 2 / 3 | 0 / 4 | 1 / 3 | 0 / 0 |  |
 | V16 Security Logging and Error Handling | 0 / 16 | 0 / 12 | 0 / 4 | 0 / 0 | 0 / 0 |  |
 | V17 WebRTC | 0 / 7 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 7 | feature not present |
-| **Total** | **70 / 183** | **28 / 50** | **19 / 47** | **3 / 23** | **20 / 63** | |
+| **Total** | **70 / 183** | **32 / 54** | **16 / 45** | **2 / 21** | **20 / 63** | |
 
 Reasons for "Out of scope": *feature not present* (the examples have no such feature, for example XML, WebSockets, OAuth or WebRTC: if you add one, the requirement applies again), *platform-managed* (Cloudflare, Vercel or Supabase does it and the examples cannot change it), *passwordless design* (the example admin signs in with magic links, so password-handling rules have nothing to act on), *no self-contained tokens in example code* (sessions are opaque IDs; Supabase verifies its own JWTs), *not applicable to these stacks* (memory-safe runtimes, Java-only APIs), and *not applicable* (a conditional requirement whose condition does not hold).
 
@@ -42,7 +42,7 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 1.2.3 | L1 | JSON output is built by a serialiser, never by string concatenation | Tested | `examples/worker/src/headers.ts` (`json()`), `examples/worker/src/observability.ts` (`log()`) | `examples/worker/test/observability.test.ts`: *writes one JSON line per event, redacted, at the right level* | examples |
 | 1.2.4 | L1 | Database queries are parameterised | Documented | `examples/worker/src/index.ts`, `examples/worker/src/session.ts` (every D1 query uses `.bind()`); docs/23-ai-agents-and-mcp.md | none (CodeQL `security-extended` would flag string-built SQL) | analyze (CodeQL) |
 | 1.3.2 | L1 | No eval or dynamic code execution | Documented | `examples/vercel/lib/security-headers.ts` (CSP without `unsafe-eval`); docs/05-csrf-and-headers.md | none (the Vercel CSP test checks `unsafe-inline`, not `unsafe-eval`) | none |
-| 1.3.4 | L2 | User-supplied SVG is not served as active content | Documented | docs/19-more-attack-surfaces.md (File uploads: separate origin, `Content-Disposition: attachment`) | none | none |
+| 1.3.4 | L2 | User-supplied SVG is not served as active content | Tested | `examples/worker/src/upload.ts` (SVG is not on the magic-byte allowlist; downloads are attachments with a sandbox CSP); docs/feature-threats/file-uploads.md | `examples/worker/test/features.test.ts`: *rejects SVG, HTML and unknown content whatever the file is called*; *serves downloads as attachments with the sniffed type and a safely encoded filename* | examples |
 | 1.3.6 | L2 | Server-side URL fetches are checked against an allowlist (SSRF) | Documented | docs/19-more-attack-surfaces.md (SSRF), docs/23-ai-agents-and-mcp.md (§6) | none | none |
 | 1.3.11 | L2 | Input passed to mail systems cannot inject SMTP headers | Tested | `examples/worker/src/index.ts` (`EMAIL_RE` rejects whitespace and line breaks) | `examples/worker/test/app.test.ts`: *rejects line breaks in email addresses (no header injection into outgoing mail)* | examples |
 | 2.1.1 | L1 | Input validation rules are documented | Documented | docs/07-forms-and-abuse.md; rules in `examples/worker/src/index.ts` (`EMAIL_RE`, `TOKEN_RE`, `MAX_BODY`) | none | none |
@@ -52,7 +52,7 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 2.3.1 | L1 | Business flows run in order without skipped steps | Tested | `examples/worker/src/index.ts` (confirm only from `pending`; GET shows a page, only POST consumes) | `examples/worker/test/app.test.ts`: *creates a pending subscriber, emails a link, and confirms once* | examples |
 | 2.3.2 | L2 | Documented business limits are enforced | Tested | `examples/worker/src/cost-cap.ts`, `examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql` (`app.hit_rate_limit`) | `examples/worker/test/app.test.ts`: *reserves budget atomically and fails closed at the cap*; `examples/supabase/supabase/tests/security.test.sql` (pgTAP): *database-level rate limit holds even if the API is bypassed* | examples, supabase |
 | 2.3.3 | L2 | Business operations are all-or-nothing transactions | Documented | `examples/worker/src/index.ts` (`emailWebhook` uses one `DB.batch`); docs/08-webhooks.md | none (no test forces a mid-batch failure) | none |
-| 2.3.4 | L2 | Limited resources cannot be double-booked under concurrency | Tested | `examples/worker/src/cost-cap.ts`, `examples/worker/src/crypto-shred.ts`, `examples/worker/src/index.ts` (atomic magic-link `UPDATE ... RETURNING`) | `examples/worker/test/app.test.ts`: *does not overspend under concurrent reservations*; `examples/worker/test/advanced.test.ts`: *creates exactly one key under concurrent first writes* | examples |
+| 2.3.4 | L2 | Limited resources cannot be double-booked under concurrency | Tested | `examples/worker/src/cost-cap.ts`, `examples/worker/src/crypto-shred.ts`, `examples/worker/src/index.ts` (atomic magic-link `UPDATE ... RETURNING`) | `examples/worker/test/app.test.ts`: *does not overspend under concurrent reservations*; `examples/worker/test/advanced.test.ts`: *creates exactly one key under concurrent first writes*; `examples/worker/test/features.test.ts`: *lets exactly one of many concurrent accepts succeed* | examples |
 | 2.4.1 | L2 | Anti-automation limits stop excessive calls | Tested | `examples/worker/src/rate-limit.ts`, `examples/worker/src/turnstile.ts`, `examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql` | `examples/worker/test/app.test.ts`: *rate limits per IP*; *limits sign-in emails per address across many IPs*; *requires the bot check*; `examples/supabase/supabase/tests/security.test.sql` (pgTAP): *inserts up to the limit succeed*; *database-level rate limit holds even if the API is bypassed* | examples, supabase |
 | 3.2.1 | L1 | Responses cannot be rendered in the wrong context (Content-Type, nosniff, CSP) | Tested | `examples/worker/src/headers.ts` | `examples/worker/test/app.test.ts`: *sends security headers on every response*; ZAP rule 10019, 10021 (FAIL in `.zap/rules.tsv`) | examples, zap-baseline |
 | 3.2.2 | L1 | Text is rendered with safe functions, not as HTML | Documented | docs/09-ai-features.md, docs/19-more-attack-surfaces.md, docs/23-ai-agents-and-mcp.md (§12: no `innerHTML`) | none | none |
@@ -73,12 +73,13 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 4.1.1 | L1 | Every body has a matching Content-Type with charset | Tested | `examples/worker/src/headers.ts` | `examples/worker/test/app.test.ts`: *sends security headers on every response*; ZAP rule 10019 (FAIL in `.zap/rules.tsv`) | examples, zap-baseline |
 | 4.1.3 | L2 | Intermediary-set headers cannot be overridden by clients | Documented | `examples/worker/src/index.ts` (trusts only `CF-Connecting-IP`, which Cloudflare overwrites) | none | none |
 | 4.3.2 | L2 | GraphQL introspection off in production | Documented | docs/21-advanced-platforms.md (§5: disable `pg_graphql` if unused) | none | none |
-| 5.1.1 | L2 | Allowed upload types and sizes are documented | Documented | docs/19-more-attack-surfaces.md (File uploads) | none | none |
-| 5.2.1 | L1 | Uploads are size-limited | Documented | docs/19-more-attack-surfaces.md; request bodies are capped in `examples/worker/src/index.ts` (`MAX_BODY`) | none (body cap tested in *rejects oversized bodies before parsing*, but no upload code exists) | none |
-| 5.2.2 | L1 | Upload type checked by extension and magic bytes | Documented | docs/19-more-attack-surfaces.md | none | none |
-| 5.3.1 | L1 | Uploaded files are never executed by the server | Documented | docs/19-more-attack-surfaces.md, docs/21-advanced-platforms.md (§8 private buckets) | none | none |
-| 5.3.2 | L1 | File paths use generated names, not user filenames | Documented | docs/19-more-attack-surfaces.md (rename to a random ID) | none | none |
-| 5.4.1 | L2 | User filenames are ignored; `Content-Disposition` set on download | Documented | docs/19-more-attack-surfaces.md | none | none |
+| 5.1.1 | L2 | Allowed upload types and sizes are documented | Documented | `examples/worker/src/upload.ts` (`ALLOWED_TYPES`, `MAX_UPLOAD_BYTES`), docs/feature-threats/file-uploads.md, docs/19-more-attack-surfaces.md (File uploads) | none | none |
+| 5.2.1 | L1 | Uploads are size-limited | Tested | `examples/worker/src/upload.ts` (`readUploadBody` checks Content-Length, then stops reading at the cap) | `examples/worker/test/features.test.ts`: *caps the size, before and while reading the body* | examples |
+| 5.2.2 | L1 | Upload type checked by extension and magic bytes | Tested | `examples/worker/src/upload.ts` (`sniffType`, extension must match the sniffed type) | `examples/worker/test/features.test.ts`: *accepts allowlisted types by their magic bytes and stores them under a random key*; *rejects SVG, HTML and unknown content whatever the file is called*; *rejects a real image with a dangerous or mismatched extension* | examples |
+| 5.3.1 | L1 | Uploaded files are never executed by the server | Documented | `examples/worker/src/upload.ts` (stored under a random key, served as an attachment); docs/19-more-attack-surfaces.md, docs/21-advanced-platforms.md (§8 private buckets) | none | none |
+| 5.3.2 | L1 | File paths use generated names, not user filenames | Tested | `examples/worker/src/upload.ts` (`validateUpload` returns `uploads/<random>.<sniffed ext>`) | `examples/worker/test/features.test.ts`: *accepts allowlisted types by their magic bytes and stores them under a random key* | examples |
+| 5.4.1 | L2 | User filenames are ignored; `Content-Disposition` set on download | Tested | `examples/worker/src/upload.ts` (`downloadHeaders`, `contentDisposition`) | `examples/worker/test/features.test.ts`: *serves downloads as attachments with the sniffed type and a safely encoded filename* | examples |
+| 5.4.2 | L2 | Served filenames are encoded per RFC 6266 | Tested | `examples/worker/src/upload.ts` (`contentDisposition`: ASCII fallback plus RFC 8187 `filename*`) | `examples/worker/test/features.test.ts`: *serves downloads as attachments with the sniffed type and a safely encoded filename* | examples |
 | 5.4.3 | L2 | Files from untrusted sources are malware-scanned | Documented | docs/19-more-attack-surfaces.md | none | none |
 | 6.1.1 | L1 | Documentation defines rate limiting and anti-automation for authentication | Documented | docs/04-sessions-and-login.md, docs/07-forms-and-abuse.md, docs/13-monitoring-and-incidents.md, docs/threat-model.md | none (the controls themselves are tested under 6.3.1) | none |
 | 6.1.3 | L2 | All authentication pathways are documented with their controls | Documented | `examples/worker/src/index.ts` (header comment), docs/04-sessions-and-login.md, docs/16-vercel.md, docs/threat-model.md | none | none |
@@ -95,10 +96,11 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 6.4.1 | L1 | Activation codes are random and expire | Tested | `examples/worker/src/crypto.ts`, `examples/worker/src/index.ts` | `examples/worker/test/security.test.ts`: *makes unique 256-bit base64url tokens*; `examples/worker/test/app.test.ts`: *rejects expired confirmation tokens*; *expires sign-in links after at most 10 minutes* | examples |
 | 6.4.2 | L1 | No password hints or security questions | Documented | docs/19-more-attack-surfaces.md; none exist in the examples | none | none |
 | 6.5.1 | L2 | Out-of-band codes and links work only once | Tested | `examples/worker/src/index.ts` (atomic `UPDATE ... WHERE used_at IS NULL RETURNING`) | `examples/worker/test/app.test.ts`: *uses each magic link once and sets a hardened cookie*; *creates a pending subscriber, emails a link, and confirms once* | examples |
-| 6.5.2 | L2 | Low-entropy secrets are stored hashed | Tested | `examples/worker/src/index.ts` (tokens stored as SHA-256) | `examples/worker/test/app.test.ts`: *creates a pending subscriber, emails a link, and confirms once* | examples |
+| 6.5.2 | L2 | Low-entropy secrets are stored hashed | Tested | `examples/worker/src/index.ts`, `examples/worker/src/invites.ts`, `examples/worker/src/api-keys.ts` (tokens and key secrets stored as SHA-256) | `examples/worker/test/app.test.ts`: *creates a pending subscriber, emails a link, and confirms once*; `examples/worker/test/features.test.ts`: *stores only the hash of the invite token and lets the invited user join once*; *shows the key once and stores only a hash of its secret* | examples |
 | 6.5.3 | L2 | Codes and links come from a CSPRNG | Documented | `examples/worker/src/crypto.ts` (`crypto.getRandomValues`) | none (the token test checks length and uniqueness, not the generator) | analyze (CodeQL) |
 | 6.5.4 | L2 | Out-of-band codes have at least 20 bits of entropy | Tested | `examples/worker/src/crypto.ts` | `examples/worker/test/security.test.ts`: *makes unique 256-bit base64url tokens* | examples |
 | 6.5.5 | L2 | Out-of-band requests expire within 10 minutes | Tested | `examples/worker/src/index.ts` (`MAGIC_TTL_MS`) | `examples/worker/test/app.test.ts`: *expires sign-in links after at most 10 minutes* | examples |
+| 6.6.2 | L2 | Out-of-band links work only for the request that created them | Tested | `examples/worker/src/index.ts` (`magicLink` deletes older unused links in the same batch as the insert; links are not bound to the requesting browser, so cross-device sign-in still works) | `examples/worker/test/app.test.ts`: *revokes older unused sign-in links when a new one is issued* | examples |
 | 6.8.1 | L2 | Identity cannot be spoofed across identity providers | Documented | docs/19-more-attack-surfaces.md (never link accounts on an unverified email) | none | none |
 | 7.1.1 | L2 | Session timeouts are documented with reasons | Documented | docs/04-sessions-and-login.md (30 min idle, 8 h absolute) | none (the timeouts themselves are tested under 7.3.1/7.3.2) | none |
 | 7.2.1 | L1 | Session tokens are verified by the backend | Tested | `examples/worker/src/session.ts` (`readSession` looks up the hash in D1) | `examples/worker/test/app.test.ts`: *requires a session and a valid CSRF token for state-changing actions* | examples |
@@ -107,7 +109,7 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 7.2.4 | L1 | New session token on authentication | Documented | `examples/worker/src/session.ts` (fresh server-side ID on every sign-in); docs/04-sessions-and-login.md | none (an earlier session is not ended on re-login) | none |
 | 7.3.1 | L2 | Inactivity timeout forces re-authentication | Tested | `examples/worker/src/session.ts` (`IDLE_MS`) | `examples/worker/test/app.test.ts`: *expires idle and too-old sessions* | examples |
 | 7.3.2 | L2 | Absolute session lifetime forces re-authentication | Tested | `examples/worker/src/session.ts` (`ABSOLUTE_MS`) | `examples/worker/test/app.test.ts`: *expires idle and too-old sessions* | examples |
-| 7.4.1 | L1 | A terminated session cannot be used again | Tested | `examples/worker/src/session.ts` (`revokeAllSessions`, expired rows deleted) | `examples/worker/test/app.test.ts`: *signs out everywhere*; *expires idle and too-old sessions* | examples |
+| 7.4.1 | L1 | A terminated session cannot be used again | Tested | `examples/worker/src/session.ts` (`revokeSession`, `revokeAllSessions`, expired rows deleted) | `examples/worker/test/app.test.ts`: *signs out everywhere*; *signs out this session only, and tells the browser to clear site data*; *expires idle and too-old sessions* | examples |
 | 7.4.2 | L1 | All sessions end when an account is disabled or deleted | Documented | `examples/worker/src/session.ts` (`revokeAllSessions`); docs/03-accounts-and-2fa.md (offboarding), docs/04-sessions-and-login.md | none (no account-disable flow exists) | none |
 | 7.4.3 | L2 | Option to end other sessions after an auth factor changes | Documented | docs/04-sessions-and-login.md (call sign-out-everywhere on reset and privilege change) | none | none |
 | 7.4.5 | L2 | Admins can end sessions for a user | Documented | `examples/worker/src/session.ts` (`revokeAllSessions(userId)`) | none (only self-service sign-out-everywhere is exposed and tested) | none |
@@ -154,6 +156,7 @@ CI jobs: `examples` (Worker tests and typecheck), `supabase` (pgTAP), `vercel` (
 | 14.2.2 | L2 | Sensitive responses are not cached by servers | Tested | `examples/worker/src/headers.ts` (`Cache-Control: no-store`), `examples/vercel/next.config.ts` | `examples/worker/test/app.test.ts`: *sends security headers on every response*; `examples/worker/test/observability.test.ts`: *GET /healthz answers {ok, db} and nothing else* | examples |
 | 14.2.3 | L2 | Sensitive data is not sent to trackers or other untrusted parties | Tested | `examples/vercel/lib/security-headers.ts` (`connect-src` pinned), `examples/worker/src/observability.ts` | `examples/vercel/test/vercel.test.ts`: *pins connect-src to one database host and uses a nonce*; `examples/worker/test/observability.test.ts`: *sends one signed, Slack-compatible message without raw personal data* | examples, vercel |
 | 14.2.4 | L2 | Encryption, retention and logging controls on sensitive data | Tested | `examples/worker/src/crypto-shred.ts`, `examples/worker/src/crypto.ts` (`keyedHash`), `examples/worker/src/observability.ts` | `examples/worker/test/advanced.test.ts`: *makes data unreadable after shredding and records the shredding*; `examples/worker/test/app.test.ts`: *stores no raw email in rate-limit keys*; `examples/worker/test/observability.test.ts`: *drops sensitive fields whole, at any depth, and keeps the rest* | examples |
+| 14.3.1 | L1 | Sign-out clears authenticated data from the browser | Tested | `examples/worker/src/session.ts` (`signOutHeaders`: `Clear-Site-Data` on both sign-out routes; a front end must also clear its own state) | `examples/worker/test/app.test.ts`: *signs out this session only, and tells the browser to clear site data*; *sends Clear-Site-Data when signing out everywhere* | examples |
 | 14.3.2 | L2 | Anti-caching headers on sensitive responses | Tested | `examples/worker/src/headers.ts` | `examples/worker/test/app.test.ts`: *sends security headers on every response* | examples |
 | 14.3.3 | L2 | Browser storage holds no sensitive data | Documented | docs/04-sessions-and-login.md (no tokens in `localStorage`); `examples/privacy-audit/audit.mjs` lists storage keys | none for the app itself | privacy-audit |
 | 15.1.3 | L2 | Resource-heavy functions are documented with their protections | Documented | docs/02-scope-and-stack.md (quotas, cost caps), docs/09-ai-features.md | none | none |
@@ -196,18 +199,15 @@ L1 and L2 requirements that apply to an app built on these stacks but that this 
 - **3.7.1** (L2): No guidance on retiring unsupported client-side technologies.
 - **4.1.2** (L2): No rule for which endpoints may redirect HTTP to HTTPS; HSTS (3.4.1) is set, the redirect itself is left to the platform.
 - **5.2.3** (L2): Archive (zip bomb) limits are not covered.
-- **5.4.2** (L2): Encoding of served filenames (RFC 6266) is not covered.
 - **6.1.2** (L2): No context-specific password word list; the examples are passwordless.
 - **6.2.11** (L2): No context-specific word list; passwordless examples.
-- **6.4.3** (L2): Password reset is not covered (passwordless examples); Supabase Auth handles it if you add passwords.
+- **6.4.3** (L2): Password reset is not implemented (passwordless examples); docs/feature-threats/password-reset.md lists the controls and tests to write, and Supabase Auth handles it if you add passwords.
 - **6.4.4** (L2): Recovery after a lost MFA factor is not covered.
-- **6.6.2** (L2): A magic link is bound to the admin, not to the browser or request that asked for it; earlier unused links stay valid until they expire.
 - **7.1.2** (L2): Concurrent-session policy is not documented; the example allows unlimited parallel sessions.
-- **7.4.4** (L2): No UI in the examples, so no visible logout control; `POST /api/admin/logout-all` is the server side.
+- **7.4.4** (L2): No UI in the examples, so no visible logout control; `POST /api/admin/logout` and `POST /api/admin/logout-all` are the server side.
 - **7.5.2** (L2): Users cannot list their sessions; they can only end all of them.
 - **11.1.2** (L2): No cryptographic inventory (keys, algorithms, certificates) is kept.
 - **11.4.4** (L2): Deriving keys from passwords (for example a backup passphrase) is not covered.
-- **14.3.1** (L1): Sign-out clears the session cookie but sends no `Clear-Site-Data` header.
 - **15.1.1** (L1): No written remediation deadlines for vulnerable dependencies (e.g. critical in 7 days).
 - **15.1.2** (L2): No SBOM; lockfiles are committed and Dependabot is configured, but no inventory is generated.
 - **15.3.6** (L2): Prototype pollution is not addressed (bodies are plain objects from `JSON.parse` and `Object.fromEntries`).

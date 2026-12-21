@@ -8,10 +8,11 @@ A complete, minimal Cloudflare Worker that wires the playbook together, tested i
 |---|---|
 | `POST /api/subscribe` | Body limits, honeypot, server-side bot check, rate limits per IP and per email, double opt-in, no enumeration |
 | `GET /api/confirm?token=` | Hashed, expiring, single-use token consumed atomically |
-| `POST /api/admin/magic-link` | Passwordless sign-in, same answer for unknown emails |
+| `POST /api/admin/magic-link` | Passwordless sign-in, same answer for unknown emails; a new link revokes the admin's older unused ones |
 | `GET /api/admin/verify?token=` | Single-use link → `__Host-` session cookie + per-session CSRF token |
 | `POST /api/admin/export` | Session + layered CSRF, written to the append-only audit log |
-| `POST /api/admin/logout-all` | Sign out everywhere |
+| `POST /api/admin/logout` | Sign out this session, with `Clear-Site-Data` |
+| `POST /api/admin/logout-all` | Sign out everywhere, with `Clear-Site-Data` |
 | `POST /api/webhooks/email` | HMAC on the raw body, replay window, idempotent by event ID |
 | `POST /csp-report` | CSP violation reports (both formats): 8 KB limit, trimmed to directive, origin and path, daily cap |
 | Decoy paths (`/.env`, `/wp-admin`, ...) and the canary API key | Same 404 as any unknown path, logged to the hash-chained audit log with a keyed hash of the IP |
@@ -22,7 +23,7 @@ Every response carries security headers, HTML pages report CSP violations and ho
 
 | File | What it does | Chapter |
 |---|---|---|
-| [`src/session.ts`](src/session.ts) | Opaque sessions stored as hashes, `__Host-` cookie, idle + absolute timeout, sign out everywhere | [04](../../docs/04-sessions-and-login.md) |
+| [`src/session.ts`](src/session.ts) | Opaque sessions stored as hashes, `__Host-` cookie, idle + absolute timeout, sign out (one or everywhere) with `Clear-Site-Data` | [04](../../docs/04-sessions-and-login.md) |
 | [`src/csrf.ts`](src/csrf.ts) | Fetch Metadata, Origin fallback, constant-time token check | [05](../../docs/05-csrf-and-headers.md) |
 | [`src/headers.ts`](src/headers.ts) | Security headers on every API response | [05](../../docs/05-csrf-and-headers.md) |
 | [`src/webhook-verify.ts`](src/webhook-verify.ts) | Standard Webhooks / Svix HMAC with replay window and key rotation | [08](../../docs/08-webhooks.md) |
@@ -35,13 +36,16 @@ Every response carries security headers, HTML pages report CSP violations and ho
 | [`src/honeytoken.ts`](src/honeytoken.ts) | Decoy paths and a canary API key that raise an alert | [22](../../docs/22-advanced-techniques.md) |
 | [`src/gpc.ts`](src/gpc.ts) | Global Privacy Control: drop optional cookies when `Sec-GPC: 1` | [22](../../docs/22-advanced-techniques.md) |
 | [`src/csp-report.ts`](src/csp-report.ts) | Size-limited, trimmed, capped CSP report endpoint | [22](../../docs/22-advanced-techniques.md) |
-| [`migrations/`](migrations) | Schema: sessions, tokens, rate limits, spend, audit log (hash chain in `0002`), webhook events, user keys, CSP reports | [12](../../docs/12-shipping-safely.md) |
+| [`src/invites.ts`](src/invites.ts) | Team invites: hashed, single-use, expiring tokens bound to one email and tenant; role never above the inviter's, re-checked on accept | [Team invites](../../docs/feature-threats/team-invites.md) |
+| [`src/api-keys.ts`](src/api-keys.ts) | API keys: public prefix + hashed secret, shown once, scoped, tenant-bound, revocable, expiring, last-used tracking | [API keys](../../docs/feature-threats/api-keys.md) |
+| [`src/upload.ts`](src/upload.ts) | Upload checks: magic-byte allowlist (no SVG or HTML), extension match, streamed size cap, random storage key, attachment download headers | [File uploads](../../docs/feature-threats/file-uploads.md) |
+| [`migrations/`](migrations) | Schema: sessions, tokens, rate limits, spend, audit log (hash chain in `0002`), webhook events, user keys, CSP reports, memberships, invites and API keys (`0004`) | [12](../../docs/12-shipping-safely.md) |
 
 ## Run it
 
 ```bash
 npm install
-npm test            # 88 tests: unit + integration in the Workers runtime with D1
+npm test            # 118 tests: unit + integration in the Workers runtime with D1
 npm run typecheck
 npx wrangler d1 migrations apply secure-mvp-example --local
 npx wrangler dev    # http://localhost:8787, mock mode
