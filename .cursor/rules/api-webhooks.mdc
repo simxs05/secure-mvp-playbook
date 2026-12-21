@@ -1,0 +1,20 @@
+---
+description: Rules for API routes, middleware, webhooks, forms and crons
+globs: **/app/api/**, **/pages/api/**, **/middleware.ts, **/routes/**, **/webhooks/**, **/src/index.ts, **/lib/cron-auth.ts, **/vercel.json, **/wrangler.toml
+alwaysApply: false
+---
+
+# API and webhook rules
+
+Background: `docs/05-csrf-and-headers.md`, `docs/07-forms-and-abuse.md`, `docs/08-webhooks.md`, `docs/16-vercel.md`.
+
+- Every route: authenticate on the server, check the role, scope every query to the caller's tenant. New paths are protected by default (allow-list public ones, as in `examples/vercel/lib/route-policy.ts`).
+- State-changing requests: session plus CSRF (Fetch Metadata / Origin plus token), as in `examples/worker/src/csrf.ts`.
+- Public forms: server-side bot check, rate limit per IP and per target, same response for new and existing accounts (no enumeration), size limit before parsing.
+- Webhooks: verify the signature on the **raw body** with a constant-time compare, reject timestamps outside a 5-minute window, process each event id once (idempotent), support a previous secret during rotation. See `examples/worker/src/webhook-verify.ts`.
+- Crons: require a bearer secret and fail closed when it is not configured (`examples/vercel/lib/cron-auth.ts`).
+- Redirects: only to relative, same-site paths (`blocks open redirects in ?next=`).
+- Responses: security headers on every response, JSON errors without stack traces or internal details.
+- Outbound fetches of user-supplied URLs: block private, loopback and link-local addresses and re-check after redirects (`docs/19-more-attack-surfaces.md`).
+
+Tests to model on: `requires a session and a valid CSRF token for state-changing actions`, `rejects bad signatures and old timestamps`, `rejects replays outside the 5-minute window`, `returns JSON 401 for APIs and a redirect for pages`, `fails closed when the secret is not configured`.

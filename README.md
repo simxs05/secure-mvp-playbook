@@ -118,15 +118,40 @@ flowchart LR
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Operations: secret inventory, rotation and restore runbooks, monthly checklist](docs/operations.md) |
 | ⊕ | [OWASP ASVS 5.0 mapping](docs/asvs-mapping.md) |
+| ⊕ | [Building with an AI coding agent: the full loop, a worked example, prompts and hooks](docs/ai-workflow.md) |
+| ⊕ | [Prompt library for ChatGPT and Claude.ai (no coding agent)](prompts/README.md) |
 
 ## How to use it
 
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
 - **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
-- **Using an AI coding agent?** Point it at [`AGENTS.md`](AGENTS.md): it must verify every version, advisory and law against live sources before applying anything.
+- **Using an AI coding agent?** See [Using this with AI agents](#using-this-with-ai-agents) below.
 
 > **Responsibility.** This is one builder's guide, written at a point in time. It is not legal advice and not a substitute for your own responsibility to secure your product. Verify what you apply against current official sources, and get a lawyer and a security review for anything high-risk.
+
+## Using this with AI agents
+
+The repo is set up so a coding agent follows a security method on every change, not just when you remember to ask: pre-analysis, threat tests that fail first, implementation, gates, self review, and a security report.
+
+**Vibe coder quickstart (3 steps):**
+
+1. **Copy the agent files into your project:** [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills), [`.cursor/rules/`](.cursor/rules) and [`.github/copilot-instructions.md`](.github/copilot-instructions.md) (keep the ones for the tools you use). They point at this playbook's `docs/` and `examples/`, so keep a copy of the playbook next to your code or tell the agent to read it on GitHub.
+2. **Start every feature with this prompt:** *"Read AGENTS.md and follow section 5. Feature: &lt;what, who, on whose data&gt;. Give me the security pre-analysis and the threat-test table first, write the tests and show me they fail, then build it."*
+3. **Don't accept "done" without the Security report** at the end: tests run with counts, gates, remaining risks, what you must confirm, what was not verified.
+
+No coding agent? Paste the prompts from [`prompts/`](prompts/README.md) into ChatGPT or Claude.ai.
+
+**Engineers:** [`docs/ai-workflow.md`](docs/ai-workflow.md) has the full loop with a worked team-invites example, which tool reads which file, and opt-in Claude Code hooks ([`.claude/settings.example.json`](.claude/settings.example.json)) that block edits to the gates and run them before a commit and before the agent stops.
+
+| What | Where |
+|---|---|
+| Rules for every agent | [`AGENTS.md`](AGENTS.md) (Codex and Copilot read it; Claude Code via [`CLAUDE.md`](CLAUDE.md)) |
+| 10 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response |
+| Cursor rules | [`.cursor/rules/`](.cursor/rules) |
+| Copilot instructions | [`.github/copilot-instructions.md`](.github/copilot-instructions.md), [`.github/instructions/`](.github/instructions) |
+| Hooks (opt-in) | [`.claude/settings.example.json`](.claude/settings.example.json), [`.claude/hooks/`](.claude/hooks) |
+| Prompts for chat assistants | [`prompts/`](prompts/README.md) |
 
 ## Sources
 

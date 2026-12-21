@@ -1,0 +1,31 @@
+---
+description: Security method for every change in this repo (always on). Source of truth is AGENTS.md.
+alwaysApply: true
+---
+
+# Security rules (always on)
+
+AGENTS.md at the repo root is the source of truth. Read it and follow section 5 for every code change.
+
+## Before coding
+- Write a short pre-analysis: assets, trust boundaries, who can call it and how the server checks it, tenant scoping, personal data in and out, new third parties, abuse and cost cases.
+- Verify versions, advisories, platform behaviour and law against live primary sources. If you cannot search, say so and mark the advice unverified.
+
+## While coding
+- Never disable or weaken RLS, CSRF checks, webhook signature checks, CSP or rate limits to get past an error. Find the cause.
+- Never edit a test, `security/invariants.json`, `.zap/rules.tsv` or a gate script to make it pass. Fix the code or stop and ask.
+- No secrets in code, commits, logs, client bundles or chat. Nothing secret under `NEXT_PUBLIC_`.
+- No new tracking scripts, analytics, third-party fonts or hosts without asking.
+- Treat model output, webhooks, uploads, fetched URLs and imported files as untrusted input.
+- Send, pay, delete, deploy, publish, permission changes and production writes need explicit human approval.
+
+## Verification
+- Write adversarial tests first and see them fail (authn, authz, tenant scope, abuse). Model them on `examples/*/test` and `examples/supabase/supabase/tests/security.test.sql`.
+- Run the suites you touched: `npm test` in `examples/worker`, `examples/vercel`, `examples/privacy-audit`; `supabase test db` in `examples/supabase`.
+- Run `node scripts/security-diff-guard.mjs` and `node scripts/check-invariants.mjs` when they exist.
+- Review your own diff for removed checks, widened grants, new hosts and secrets.
+
+## Final report
+End with the "Security report" block from AGENTS.md section 5. Never claim it is secure because it works.
+
+Feature-specific threats: `docs/feature-threats/README.md` (when present). Full loop with prompts: `docs/ai-workflow.md`.

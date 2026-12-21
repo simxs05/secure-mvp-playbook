@@ -1,0 +1,20 @@
+---
+description: Rules for code that calls a language model, gives it tools, or configures MCP servers
+globs: **/ai/**, **/llm/**, **/agents/**, **/prompts/**, **/*prompt*.ts, **/*agent*.ts, **/mcp*.json, **/.mcp.json, **/cost-cap.ts
+alwaysApply: false
+---
+
+# AI feature rules
+
+Background: `docs/09-ai-features.md`, `docs/23-ai-agents-and-mcp.md`. Checklist: `.claude/skills/ai-feature-security/SKILL.md`.
+
+- AI drafts, a human approves. Send, pay, delete, publish, deploy and permission changes need explicit approval in the UI.
+- Reserve budget **before** every paid call and fail closed at the cap (`examples/worker/src/cost-cap.ts`). Add per-user limits.
+- Model output is untrusted input: escape before rendering, validate JSON against a schema, never execute it, never build SQL, shell, file paths or URLs from it.
+- Assume every document, web page, email and tool result the model reads may contain injected instructions. Agents that read untrusted content get no powerful tools, or their actions need approval.
+- Do not auto-render images or links from model output (exfiltration).
+- No secrets and no other tenants' data in prompts. Send the minimum personal data and disclose the provider in the privacy policy.
+- MCP: read full tool descriptions and schemas, pin versions, pin approved definitions by hash, connect only what the task needs, never forward user tokens.
+- Log every tool call with user, tool, redacted arguments, result and approver.
+
+Tests to model on: `reserves budget atomically and fails closed at the cap`, `does not overspend under concurrent reservations`, `a refusal at the cost cap raises one alert, then counts the rest`.
