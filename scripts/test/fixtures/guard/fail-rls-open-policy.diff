@@ -1,0 +1,10 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,6 @@
++create policy "anyone reads" on public.documents for select to anon, authenticated using (true);
++create policy "insert anything" on public.notes
++  for insert to authenticated
++  with check (true);
++create policy "no role means public" on public.orgs for select using ( true );
++alter policy "p" on public.t to public using (1 = 1);

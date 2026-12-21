@@ -1,0 +1,8 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,4 @@
++create policy "own rows" on public.notes for select to authenticated using (author_id = (select auth.uid()));
++create policy "service jobs" on public.jobs for all to service_role using (true) with check (true);
++create policy "members insert" on public.notes for insert to authenticated with check (org_id in (select app.my_orgs()));
++-- a comment that says using (true) is not a statement

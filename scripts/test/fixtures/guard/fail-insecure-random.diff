@@ -1,0 +1,9 @@
+diff --git a/src/tokens.ts b/src/tokens.ts
+--- a/src/tokens.ts
++++ b/src/tokens.ts
+@@ -10,0 +10,5 @@
++export const makeToken = () => Math.random().toString(36).slice(2);
++const sessionId = `${Date.now()}-${Math.random()}`;
++function resetCode() {
++  return Math.floor(Math.random() * 1_000_000);
++}

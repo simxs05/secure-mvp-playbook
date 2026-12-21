@@ -1,0 +1,16 @@
+diff --git a/src/backoff.ts b/src/backoff.ts
+--- a/src/backoff.ts
++++ b/src/backoff.ts
+@@ -10,0 +10,2 @@
++const jitterMs = Math.random() * 250;
++const delay = base * (1 + Math.random());
+diff --git a/src/ids.ts b/src/ids.ts
+--- a/src/ids.ts
++++ b/src/ids.ts
+@@ -10,0 +10,1 @@
++const token = crypto.randomUUID();
+diff --git a/test/ids.test.ts b/test/ids.test.ts
+--- a/test/ids.test.ts
++++ b/test/ids.test.ts
+@@ -10,0 +10,1 @@
++const id = Math.random();

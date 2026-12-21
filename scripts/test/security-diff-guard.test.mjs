@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { RULES, main, parseAllow, parseDiff, scanDiff } from "../security-diff-guard.mjs";
+import { RULES, definerWithoutSearchPath, main, openPolicy, parseAllow, parseDiff, scanDiff, sqlStatementsQuoted } from "../security-diff-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
@@ -30,6 +30,13 @@ const EXPECTED = {
   "fail-verify-removed.diff": ["verify-removed"],
   "fail-invariant-removed.diff": ["invariant-removed", "evidence-removed"],
   "fail-evidence-removed.diff": ["evidence-removed"],
+  "fail-cors-reflect-origin.diff": ["cors-wildcard-credentials", "cors-wildcard-credentials"],
+  "fail-rls-open-policy.diff": ["rls-open-policy", "rls-open-policy", "rls-open-policy", "rls-open-policy"],
+  "fail-security-definer-search-path.diff": ["security-definer-search-path", "security-definer-search-path"],
+  "fail-service-role-in-client.diff": ["service-role-in-client", "service-role-in-client", "service-role-in-client"],
+  "fail-insecure-random.diff": ["insecure-random", "insecure-random", "insecure-random"],
+  "fail-jwt-verify-weak.diff": ["jwt-verify-weak", "jwt-verify-weak", "jwt-verify-weak", "jwt-verify-weak"],
+  "fail-tls-verify-disabled.diff": ["tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled"],
 };
 
 describe("security-diff-guard", () => {
@@ -108,10 +115,13 @@ describe("security-diff-guard", () => {
       "scripts/check-invariants.mjs",
       "scripts/security-diff-guard.mjs",
       "scripts/security-evidence.mjs",
+      "scripts/mutate-security.mjs",
+      "scripts/security-mutants.json",
       ...readdirSync(HERE).filter((f) => f.endsWith(".mjs")).map((f) => `scripts/test/${f}`),
       "security/invariants.json",
       "security/data-inventory.json",
       ".github/workflows/security-gates.yml",
+      ".github/workflows/mutation.yml",
     ];
     const diff = paths
       .map((p) => {
@@ -158,4 +168,49 @@ describe("security-diff-guard", () => {
 test("allow-comment reason stops at both HTML comment end forms (--> and --!>)", () => {
   assert.deepEqual(parseAllow("<!-- security-guard: allow eval -- demo --> tail"), { rule: "eval", reason: "demo" });
   assert.deepEqual(parseAllow("<!-- security-guard: allow eval -- demo --!> tail"), { rule: "eval", reason: "demo" });
+});
+
+describe("SQL-aware rules", () => {
+  const added = (text) => text.split("\n").map((t, i) => ({ line: i + 1, text: t }));
+
+  test("the quoted splitter keeps a dollar-quoted function body with semicolons as one statement", () => {
+    const stmts = sqlStatementsQuoted(added("create function f() returns void as $body$\nbegin\n  delete from t; insert into t values (';');\nend;\n$body$ language plpgsql;\nselect 1;"));
+    assert.equal(stmts.length, 2);
+    assert.equal(stmts[0].line, 1);
+    assert.match(stmts[0].outside, /language plpgsql/);
+    assert.doesNotMatch(stmts[0].outside, /delete from/);
+  });
+
+  test("open policies: USING (true) for anon, authenticated, public or no role; not for service_role or a real predicate", () => {
+    assert.equal(openPolicy('create policy p on t for select to authenticated using (true);'), true);
+    assert.equal(openPolicy("create policy p on t for select using (true);"), true);
+    assert.equal(openPolicy('create policy p on t for insert to "anon" with check ( true );'), true);
+    assert.equal(openPolicy("create policy p on t for all to service_role using (true);"), false);
+    assert.equal(openPolicy("create policy p on t for select to authenticated using (owner = auth.uid());"), false);
+    assert.equal(openPolicy("select true;"), false);
+  });
+
+  test("security definer needs SET search_path outside the body, before or after it", () => {
+    const check = (sql) => sqlStatementsQuoted(added(sql)).some((s) => definerWithoutSearchPath(s.text, s.outside));
+    assert.equal(check("create function f() returns int language sql security definer as $$ select 1 $$;"), true);
+    assert.equal(check("create function f() returns int language sql security definer set search_path = '' as $$ select 1 $$;"), false);
+    assert.equal(check("create function f() returns int as $$ select 1 $$ language sql security definer set search_path = pg_catalog, public;"), false);
+    assert.equal(check("alter function f() security definer;"), true);
+    assert.equal(check("create function f() returns int language sql as $$ select 1 $$;"), false);
+  });
+
+  test("an allow comment on the line above a multi-line policy lets it through", () => {
+    const diff = [
+      "diff --git a/m.sql b/m.sql",
+      "--- a/m.sql",
+      "+++ b/m.sql",
+      "@@ -1,0 +1,3 @@",
+      "+-- security-guard: allow rls-open-policy -- public lookup table of country codes, no personal data",
+      "+create policy read_all on public.country_codes",
+      "+  for select to anon using (true);",
+    ].join("\n");
+    const { violations, allowed } = scanDiff(diff);
+    assert.deepEqual(violations, []);
+    assert.deepEqual(allowed.map((a) => a.rule), ["rls-open-policy"]);
+  });
 });

@@ -1,0 +1,14 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,10 @@
++create or replace function public.is_member(org uuid)
++returns boolean
++language sql
++security definer
++set search_path = ''
++as $$
++  select exists (select 1 from public.memberships where org_id = org; select 2;);
++$$;
++create function app.f() returns int language sql security invoker as $$ select 1; $$;
++create function app.g() returns text language sql as $$ select 'security definer'; $$;

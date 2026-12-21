@@ -14,6 +14,8 @@ import {
   runScheduledChecks,
 } from "../src/observability";
 import { verifyWebhook } from "../src/webhook-verify";
+import { verifyTurnstile } from "../src/turnstile";
+import { sendEmail } from "../src/email";
 
 const ORIGIN = "http://localhost:8787";
 const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
@@ -79,6 +81,21 @@ describe("log redaction", () => {
     });
     expect(isSensitiveKey("monkey")).toBe(false);
     expect(isSensitiveKey("CF-Connecting-IP")).toBe(true);
+  });
+
+  it("replaces a PEM private key whole, including its short last line", () => {
+    const label = ["PRIVATE", "KEY"].join(" "); // assembled at runtime so no key-shaped text is committed
+    const line = (n: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n))));
+    const pem = [`-----BEGIN ${label}-----`, line(48), line(48), line(9), `-----END ${label}-----`].join("\n");
+    expect(redactString(`config error: ${pem} (see docs)`)).toBe("config error: [private-key] (see docs)");
+  });
+
+  it("stamps every log line in UTC (ISO 8601 ending in Z)", () => {
+    const info = vi.spyOn(console, "log").mockImplementation(() => {});
+    const line = JSON.parse(log("tick"));
+    expect(line.ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(Math.abs(Date.parse(line.ts) - Date.now())).toBeLessThan(60_000);
+    expect(info).toHaveBeenCalledTimes(1);
   });
 
   it("reduces errors to name and scrubbed message", () => {
@@ -241,6 +258,34 @@ describe("alert wiring", () => {
     await env.DB.prepare("UPDATE audit_log SET actor = 'someone_else' WHERE id = (SELECT MIN(id) FROM audit_log)").run();
     expect(await runScheduledChecks(env)).toEqual({ auditChain: "broken" });
     expect(await kinds()).toEqual(["audit_chain_broken"]);
+  });
+});
+
+describe("outbound calls", () => {
+  it("Turnstile verification does not follow redirects and checks success and hostname", async () => {
+    const reply = (status: number, data: object = {}, headers: Record<string, string> = {}) =>
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(data), { status, headers }));
+    let spy = reply(200, { success: true, hostname: "app.example.com" });
+    expect(await verifyTurnstile("tok", "secret", "1.2.3.4", "app.example.com")).toBe(true);
+    expect((spy.mock.calls[0][1] as RequestInit).redirect).toBe("manual");
+    spy.mockRestore();
+    spy = reply(200, { success: true, hostname: "evil.example" });
+    expect(await verifyTurnstile("tok", "secret", "1.2.3.4", "app.example.com")).toBe(false); // solved on another site
+    spy.mockRestore();
+    spy = reply(200, { success: false, hostname: "app.example.com" });
+    expect(await verifyTurnstile("tok", "secret", "1.2.3.4", "app.example.com")).toBe(false);
+    spy.mockRestore();
+    spy = reply(302, { success: true, hostname: "app.example.com" }, { Location: "https://elsewhere.example/" });
+    expect(await verifyTurnstile("tok", "secret", "1.2.3.4", "app.example.com")).toBe(false); // a redirect is a failure
+    spy.mockRestore();
+    expect(await verifyTurnstile("", "secret", undefined, "app.example.com")).toBe(false);
+  });
+
+  it("live email sending does not follow redirects, so the API key is never replayed to another host", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } }));
+    const live = { ...env, MODE: "live" as const, EMAIL_SEND_KEY: "test-key", EMAIL_FROM: "noreply@example.com" };
+    await expect(sendEmail(live, "a@example.com", "Hi", "body")).rejects.toThrow("email send failed: 302");
+    expect((spy.mock.calls[0][1] as RequestInit).redirect).toBe("manual");
   });
 });
 

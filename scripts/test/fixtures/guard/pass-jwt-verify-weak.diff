@@ -1,0 +1,10 @@
+diff --git a/src/auth.ts b/src/auth.ts
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -10,0 +10,6 @@
++const payload = jwt.verify(token, secret, { algorithms: ["HS256"], issuer: "app" });
++const claims = jwt.verify(token, publicKey, {
++  algorithms: ["RS256"],
++  audience: "api",
++});
++const { payload: p } = await jwtVerify(token, key, { algorithms: ["ES256"] });
