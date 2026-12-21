@@ -123,4 +123,4 @@ What I care about:
 
 Open to roles in IT, internal tools / platform engineering, security-focused engineering, RevOps and AI automation (remote or Athens).
 
-[LinkedIn](https://www.linkedin.com/in/simon-kostorrizos) · [elestrium.com](https://elestrium.com)
+[LinkedIn](https://www.linkedin.com/in/simon-kostorrizos) · [elestrium.com](https://elestrium.com) · [CV](https://simon-kostorrizos.pages.dev)
