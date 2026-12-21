@@ -41,7 +41,7 @@ export const KEY_PATTERNS = [
   { name: "OpenAI API key", re: /\bsk-(proj-)?[0-9A-Za-z_-]{32,}/ },
   { name: "GitHub token", re: /\b(gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{40,})\b/ },
   { name: "Slack token", re: /\bxox[abpors]-[0-9A-Za-z-]{20,}/ },
-  { name: "Slack webhook URL", re: /\bhooks\.slack\.com\/services\/T[0-9A-Z]+\/B[0-9A-Z]+\/[0-9A-Za-z]{20,}/ },
+  { name: "Slack webhook URL", re: /(?:^|[^\w.-])hooks\.slack\.com\/services\/T[0-9A-Z]+\/B[0-9A-Z]+\/[0-9A-Za-z]{20,}/ },
   { name: "AWS access key ID", re: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { name: "SendGrid API key", re: /\bSG\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}/ },

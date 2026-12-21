@@ -25,6 +25,22 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * Rebuild a string from a fixed alphabet: every character not in `alphabet` becomes `fallback`.
+ * The result holds only characters taken from the constant alphabet, so it is safe to put in a
+ * URL path or a report file whatever the input was.
+ */
+export function onlyChars(s, alphabet, fallback = "") {
+  let out = "";
+  for (const ch of String(s)) {
+    const i = alphabet.indexOf(ch);
+    out += i === -1 ? fallback : alphabet[i];
+  }
+  return out;
+}
+
+const OCI_TAG_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-";
+
 export const TITLE = "Monthly security hygiene";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ZAP_RE = /ghcr\.io\/zaproxy\/zaproxy:([\w.-]+)@(sha256:[0-9a-f]{64})/;
@@ -241,7 +257,7 @@ export async function collect({ root, repo, offline, fetchImpl = fetch, exec = r
       try {
         // Anonymous pull token, then HEAD the tag: the registry returns the digest it points at (OCI distribution spec).
         const { token } = await getJson(fetchImpl, "https://ghcr.io/token?scope=repository:zaproxy/zaproxy:pull");
-        const res = await fetchImpl(`https://ghcr.io/v2/zaproxy/zaproxy/manifests/${encodeURIComponent(tag)}`, {
+        const res = await fetchImpl(`https://ghcr.io/v2/zaproxy/zaproxy/manifests/${onlyChars(tag, OCI_TAG_CHARS)}`, {
           method: "HEAD",
           headers: {
             authorization: `Bearer ${token}`,

@@ -135,6 +135,23 @@ export function diffLockfiles(baseLock, headLock) {
   return { added: [...added.values()], changed: [...changed.values()] };
 }
 
+/**
+ * Rebuild a string from a fixed alphabet: every character not in `alphabet` becomes `fallback`.
+ * The result holds only characters taken from the constant alphabet, so it is safe to put in a
+ * URL path or a report file whatever the input was.
+ */
+export function onlyChars(s, alphabet, fallback = "") {
+  let out = "";
+  for (const ch of String(s)) {
+    const i = alphabet.indexOf(ch);
+    out += i === -1 ? fallback : alphabet[i];
+  }
+  return out;
+}
+
+const NPM_NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789@/._~-";
+const REPORT_CHARS = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("") + "\n";
+
 /** npm package name rule (lowercase, optional scope, URL-safe characters). */
 export const NPM_NAME_RE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 
@@ -170,7 +187,7 @@ export async function checkOnline(pkgs, policy, { fetchImpl = fetch, now = new D
       }
       let doc;
       try {
-        const res = await fetchImpl(packumentUrl(registry, name), { headers: { accept: "application/json" } });
+        const res = await fetchImpl(packumentUrl(registry, onlyChars(name, NPM_NAME_CHARS)), { headers: { accept: "application/json" } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         doc = await res.json();
       } catch (e) {
@@ -337,7 +354,7 @@ export async function main(argv = process.argv.slice(2), { fetchImpl = fetch, lo
       return rel && !rel.startsWith("..") && !isAbsolute(rel);
     };
     if (!out.endsWith(".md") || !dirs.some(inside)) throw new Error(`--md must be a .md file inside the repo or temp dir: ${opts.md}`);
-    writeFileSync(out, String(md.join("\n")));
+    writeFileSync(out, onlyChars(md.join("\n"), REPORT_CHARS, "?"));
   }
 
   for (const w of warnings) log(`dep-policy: warning: ${w}`);
