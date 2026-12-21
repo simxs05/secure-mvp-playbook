@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "description": "Every personal-data field the example code stores, and every third-party host it contacts. Built from the migrations and source in examples/. Lawful bases are suggestions for the example's purposes under GDPR Art. 6, not legal advice: confirm them for your own product. 'Retention' says what the example code actually enforces; where it enforces nothing, it says so.",
+  "description": "Every personal-data field the example code stores, and every third-party host it contacts. Built from the migrations and source in examples/. Lawful bases are suggestions for the example's purposes under GDPR Art. 6, not legal advice: confirm them for your own product. 'Retention' says what the example code actually enforces; where it enforces nothing, it says so. tools/privacy-docs/generate.mjs --check fails CI when a migration column that looks personal is missing here, or a field listed here no longer exists; 'migrations' tells it where each example's schema lives.",
+  "migrations": {
+    "worker": "examples/worker/migrations",
+    "supabase": "examples/supabase/supabase/migrations"
+  },
   "personalData": [
     {
       "example": "worker",
@@ -9,7 +13,7 @@
       "fields": ["email", "created_at", "confirmed_at", "status"],
       "purpose": "Newsletter with double opt-in; created_at and confirmed_at are the record of consent; status keeps the suppression list (unsubscribed, complained, bounced).",
       "lawfulBasis": "Consent (Art. 6(1)(a)) for sending; legitimate interests (Art. 6(1)(f)) for keeping a suppression record so the address is never mailed again.",
-      "retention": "Not enforced by the example: rows stay until deleted, and suppressed addresses are kept on purpose. docs/10-privacy-and-gdpr.md suggests deleting unconfirmed sign-ups after 7 days.",
+      "retention": "Unconfirmed sign-ups (status pending) are deleted by the daily retention job (examples/worker/src/retention.ts) 5 days after their confirmation link expires, about 7 days after the last request. Other rows stay until deleted; suppressed addresses are kept on purpose.",
       "notes": "Confirmation tokens are stored only as SHA-256 hashes (token_hash)."
     },
     {
@@ -28,7 +32,7 @@
       "fields": ["user_id", "created_at", "last_seen_at"],
       "purpose": "Keeping an admin signed in.",
       "lawfulBasis": "Legitimate interests (Art. 6(1)(f)); strictly necessary for the service the user asked for.",
-      "retention": "A session row is deleted when it is next read after 30 minutes idle or 8 hours total, and all of a user's rows on sign-out everywhere. The example has no sweep job, so rows that are never read again stay.",
+      "retention": "A session row is deleted when it is next read after 30 minutes idle or 8 hours total, and all of a user's rows on sign-out everywhere. The daily retention job (examples/worker/src/retention.ts) deletes expired rows that are never read again.",
       "notes": "Only the SHA-256 hash of the session ID is stored (id_hash)."
     },
     {
@@ -38,7 +42,7 @@
       "fields": ["admin_id", "expires_at", "used_at"],
       "purpose": "Single-use sign-in links.",
       "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
-      "retention": "Links expire after 10 minutes and work once; the example does not delete the rows.",
+      "retention": "Links expire after 10 minutes and work once; the daily retention job deletes expired rows.",
       "notes": "Only the SHA-256 hash of the link token is stored."
     },
     {
@@ -48,7 +52,7 @@
       "fields": ["key"],
       "purpose": "Abuse prevention: per-IP and per-email limits on sign-up and sign-in.",
       "lawfulBasis": "Legitimate interests (Art. 6(1)(f)): security and abuse prevention.",
-      "retention": "purgeRateLimits() in examples/worker/src/rate-limit.ts deletes old windows, but the example does not schedule it.",
+      "retention": "The daily retention job (examples/worker/src/retention.ts) deletes windows older than 2 days through purgeRateLimits().",
       "notes": "Keys hold the raw client IP (sub:ip:, magic:ip:) and the SHA-256 of the email address (sub:email:, magic:email:), or a keyed hash of the IP for honeypot hits. A plain SHA-256 of an email is pseudonymous, still personal data."
     },
     {
@@ -78,6 +82,35 @@
       "purpose": "Mock mode only: outgoing email is written here instead of being sent.",
       "lawfulBasis": "Not applicable in production: the table must stay empty there.",
       "retention": "Not enforced. Mock mode refuses to run unless ALLOW_MOCK is set."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table memberships",
+      "source": "examples/worker/migrations/0004_features.sql",
+      "fields": ["user_id", "tenant_id", "role", "created_at"],
+      "purpose": "Which user belongs to which tenant, and with which role.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)): providing the service.",
+      "retention": "Not enforced by the example: rows stay until the member is removed."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table invites",
+      "source": "examples/worker/migrations/0004_features.sql",
+      "fields": ["email", "invited_by", "accepted_by", "created_at", "expires_at", "accepted_at", "revoked_at"],
+      "purpose": "Team invites: the invitee's email address, who invited them and whether they accepted.",
+      "lawfulBasis": "Legitimate interests (Art. 6(1)(f)) of the inviting customer, or contract (Art. 6(1)(b)) once accepted: confirm for your product.",
+      "retention": "The daily retention job (examples/worker/src/retention.ts) deletes invites that were never accepted 30 days after they expired or were revoked. Accepted invites stay as the record of who added whom.",
+      "notes": "Only the SHA-256 hash of the invite token is stored (token_hash)."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, table api_keys",
+      "source": "examples/worker/migrations/0004_features.sql",
+      "fields": ["created_by", "last_used_at"],
+      "purpose": "API keys for a tenant: who created each key and when it was last used.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)) and legitimate interests (Art. 6(1)(f)): security.",
+      "retention": "Not enforced by the example: revoked keys keep their row so the audit trail still resolves.",
+      "notes": "Only the SHA-256 hash of the key secret is stored (secret_hash)."
     },
     {
       "example": "worker",
@@ -146,7 +179,8 @@
   ],
   "notPersonal": [
     { "store": "D1 csp_reports", "reason": "Trimmed to origin and path, no query strings, IPs or user agents (examples/worker/src/csp-report.ts)." },
-    { "store": "D1 spend, alert_state, error_counts, webhook_events", "reason": "Amounts, counters and provider event IDs only." }
+    { "store": "D1 spend, alert_state, error_counts, webhook_events", "reason": "Amounts, counters and provider event IDs only." },
+    { "store": "D1 api_keys.name", "example": "worker", "table": "api_keys", "columns": ["name"], "reason": "A label the admin gives the key, such as 'CI deploy', not a person's name. The table's personal fields are listed under personalData." }
   ],
   "thirdPartyHosts": [
     {

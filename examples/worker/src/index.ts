@@ -17,7 +17,8 @@
  * Before any route: decoy paths and the canary API key are logged to the hash-chained audit log (honeytokens).
  * After any route: HTML responses get CSP reporting and honour Global Privacy Control; 5xx responses are
  * counted and raise an "error_spike" alert past a threshold (observability.ts).
- * Scheduled (cron in wrangler.toml): verify the audit chain and alert if it is broken.
+ * Scheduled (crons in wrangler.toml): every 30 minutes verify the audit chain and alert if it is broken;
+ * once a day also run the retention job (retention.ts), which records its counts in the audit log.
  */
 import { appendAudit } from "./audit-log";
 import { checkCsrf } from "./csrf";
@@ -30,6 +31,7 @@ import { healthCheck, log, recordServerError, runScheduledChecks } from "./obser
 import { html, json, withCspReporting } from "./headers";
 import { handleHoneypot, isCanaryKey, isHoneypotPath, presentedKey } from "./honeytoken";
 import { rateLimit } from "./rate-limit";
+import { RETENTION_CRON, runRetention } from "./retention";
 import { createSession, readSession, revokeAllSessions, revokeSession, sessionCookie, signOutHeaders } from "./session";
 import { verifyTurnstile } from "./turnstile";
 import { verifyWebhook } from "./webhook-verify";
@@ -68,7 +70,9 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    // Retention first, so the chain check right after also covers the entry it appends.
+    if (event.cron === RETENTION_CRON) await runRetention(env);
     await runScheduledChecks(env);
   },
 } satisfies ExportedHandler<Env>;

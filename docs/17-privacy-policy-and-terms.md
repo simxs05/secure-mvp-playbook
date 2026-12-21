@@ -2,7 +2,7 @@
 
 Most small products copy a privacy policy from a generator and a terms page from a competitor. Both are then wrong in ways that matter: they list cookies you don't set, omit processors you do use, claim legal bases that don't apply, and contain terms that are unenforceable against consumers. This chapter is a method for writing both pages **from your own system**, checked against the primary sources. It is engineering guidance, not legal advice: for anything high-risk, have a lawyer review the final text.
 
-Tools and templates: [`examples/privacy-audit`](../examples/privacy-audit) (finds what your site really does), [`templates/privacy-policy.md`](../templates/privacy-policy.md), [`templates/terms-of-use.md`](../templates/terms-of-use.md).
+Tools and templates: [`examples/privacy-audit`](../examples/privacy-audit) (finds what your site really does), [`tools/privacy-docs`](../tools/privacy-docs) (record of processing and data-flow diagram from your inventory and schema), [privacy law deltas outside the EU](privacy-jurisdictions.md), [`templates/privacy-policy.md`](../templates/privacy-policy.md), [`templates/terms-of-use.md`](../templates/terms-of-use.md).
 
 ## Part 1: The privacy policy
 

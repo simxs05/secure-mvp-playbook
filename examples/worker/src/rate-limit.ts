@@ -3,6 +3,8 @@
  * Key it per IP AND per email for signup forms. Hash personal identifiers (emails) in keys.
  * Known trade-off: a fixed window allows up to 2x the limit across a window boundary.
  * Use a sliding window if that matters for the endpoint.
+ * `window` stores the window's start time in epoch seconds, so rows from windows of different sizes
+ * (10 minutes, 1 hour, 1 day) can all be purged by age with one comparison.
  */
 export async function rateLimit(
   db: D1Database,
@@ -11,7 +13,7 @@ export async function rateLimit(
   windowS: number,
   nowS = Math.floor(Date.now() / 1000),
 ): Promise<{ allowed: boolean; remaining: number }> {
-  const window = Math.floor(nowS / windowS);
+  const window = Math.floor(nowS / windowS) * windowS;
   const row = await db
     .prepare(
       `INSERT INTO rate_limits (key, window, count) VALUES (?1, ?2, 1)
@@ -24,10 +26,12 @@ export async function rateLimit(
   return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
 }
 
-/** Run from a daily cron: old windows are useless and keys can contain identifiers. */
-export async function purgeRateLimits(db: D1Database, olderThanS: number, nowS = Math.floor(Date.now() / 1000)): Promise<void> {
-  // Windows are stored as window numbers for different sizes; delete rows not touched for a while
-  // by comparing against the largest window you use (1 hour here).
-  const cutoffWindow = Math.floor((nowS - olderThanS) / 3600);
-  await db.prepare("DELETE FROM rate_limits WHERE window < ?1").bind(cutoffWindow).run();
+/**
+ * Deletes windows that started more than olderThanS ago. Run from the daily retention cron (retention.ts):
+ * old windows are useless and keys can contain identifiers. olderThanS must be longer than the largest
+ * window in use, or a live window would be reset. Returns the number of rows deleted.
+ */
+export async function purgeRateLimits(db: D1Database, olderThanS: number, nowS = Math.floor(Date.now() / 1000)): Promise<number> {
+  const res = await db.prepare("DELETE FROM rate_limits WHERE window < ?1").bind(nowS - olderThanS).run();
+  return res.meta.changes ?? 0;
 }

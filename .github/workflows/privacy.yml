@@ -1,0 +1,29 @@
+name: privacy
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Privacy inventory drift and generated privacy docs (tools/privacy-docs).
+# Least privilege: the token can only read. Actions pinned to full commit SHAs (tags can be moved).
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Tests for the generator
+        run: node --test tools/privacy-docs/test/generate.test.mjs
+      - name: Every personal-looking column is in security/data-inventory.json, and nothing listed there is gone
+        run: node tools/privacy-docs/generate.mjs --check
+      - name: docs/privacy-generated is up to date
+        run: |
+          node tools/privacy-docs/generate.mjs
+          git diff --exit-code -- docs/privacy-generated
+          test -z "$(git status --porcelain -- docs/privacy-generated)" || { git status --porcelain -- docs/privacy-generated; echo "Run: node tools/privacy-docs/generate.mjs and commit the result"; exit 1; }
