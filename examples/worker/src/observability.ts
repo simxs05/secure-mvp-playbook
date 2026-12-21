@@ -58,7 +58,8 @@ const PATTERNS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\bAKIA[0-9A-Z]{16}\b/g, "[secret]"],
   // key=value pairs in query strings, cookies and headers: keep the name, drop the value.
   [/([A-Za-z0-9_-]*(?:token|secret|password|passwd|session|sid|csrf|key|sig|signature|code|auth)[A-Za-z0-9_-]*)=([^\s&;,"']+)/gi, "$1=[redacted]"],
-  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/g, "[email]"],
+  // Local part: every character RFC 5322 allows unquoted (found by the property test: "!@a.aa" used to slip through).
+  [/[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}/g, "[email]"],
   [/(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])/g, "[ip]"],
   // IPv6: at least three groups or a "::", so clock times like 12:30:45 survive.
   [IPV6_CANDIDATE, (m) => ((m.includes("::") || m.split(":").length >= 4) && /[0-9a-f]/i.test(m) ? "[ip]" : m)],

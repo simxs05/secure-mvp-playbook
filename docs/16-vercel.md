@@ -82,6 +82,12 @@ Vercel's automatic bot mitigation can challenge **legitimate** clients. After a 
 3. Update auth redirect allow-lists and the site URL **before** cutover.
 4. Leave a temporary `307` redirect on the old project, write down the DNS rollback, and **pause** projects first (reversible) before deleting them. Remove dangling CNAMEs, or someone else can claim your subdomain.
 
+## In this repo
+
+- [`scripts/check-client-bundle.mjs`](../examples/vercel/scripts/check-client-bundle.mjs): scans built client files for secrets. It decodes every JWT and flags any with the `service_role` claim (anon keys pass), plus `sb_secret_`, Stripe secret keys, `whsec_` secrets, private keys, AWS, GitHub and Slack tokens, and `NAME_SECRET=value` style assignments. Hits print as `file:line` with the value masked. Run it right after every build: `next build && npm run check:bundle` (it scans `.next/static`). It exits 2 if there is nothing to scan, so a missing build can't pass by accident. Tests: [`test/bundle-check.test.ts`](../examples/vercel/test/bundle-check.test.ts). The example has no real build, so CI runs it against the source folders instead.
+- [`lib/env.ts`](../examples/vercel/lib/env.ts): the build-time check that no `NEXT_PUBLIC_` name looks like a secret.
+- Rotating `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY`: [operations](operations.md#1-key-and-secret-inventory).
+
 ## Checklist
 
 - [ ] Headers in config for every route; `poweredByHeader: false`

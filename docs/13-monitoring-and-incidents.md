@@ -42,6 +42,8 @@ Run it as a 30-minute drill once a year.
 - [`src/observability.ts`](../examples/worker/src/observability.ts): `log()` writes one JSON line per event and redacts by default (secrets, tokens, cookies, emails, IPs, long hex and base64); `alert()` posts a Slack-compatible `{text}` message to the optional `ALERT_WEBHOOK_URL`, signed like Standard Webhooks when `ALERT_WEBHOOK_SECRET` is set, at most once per kind per 15 minutes (claimed atomically in D1). Alert kinds: `honeypot`, `canary_key`, `cost_cap` (`reserveBudgetOrAlert`), `error_spike` (5xx count over a rolling 5 minutes, `ERROR_SPIKE_THRESHOLD`, default 20) and `audit_chain_broken` (cron in `wrangler.toml`). `GET /healthz` returns `{ok, db}` only. Tests: [`test/observability.test.ts`](../examples/worker/test/observability.test.ts).
 - [`scripts/restore-drill.sh`](../examples/worker/scripts/restore-drill.sh): exports D1, restores into a scratch local database, checks row counts, the audit chain, today's migrations and `/healthz`. Local by default; remote needs `--remote --yes-read-production` and is read-only.
 - `revokeAllSessions()` in [`src/session.ts`](../examples/worker/src/session.ts) is the "kill all sessions" step.
+- [Operations](operations.md): the monthly, quarterly and yearly checks (including an alert test and an incident drill), and the first three actions for each alert kind.
+- [Threat models by app type](threat-models/README.md): the extra threats to watch for in an AI SaaS, a marketplace, a B2B CRM or a consumer social app.
 
 ## Checklist
 

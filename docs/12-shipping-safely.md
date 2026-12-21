@@ -48,6 +48,10 @@ Send a small share of traffic (for example 10%) to the new version, watch errors
 - [`migrations/`](../examples/worker/migrations) applied in tests via `applyD1Migrations()`.
 - [`vitest.config.ts`](../examples/worker/vitest.config.ts) and [`test/app.test.ts`](../examples/worker/test/app.test.ts): integration tests in the real runtime.
 - [`.github/workflows`](../.github/workflows): tests, typecheck and CodeQL on every push; [`.github/dependabot.yml`](../.github/dependabot.yml).
+- [`dast.yml`](../.github/workflows/dast.yml): a dynamic scan on every PR and push to `main`. It starts the example Worker locally with throwaway secrets, runs a curl smoke test for things a scanner can't see (decoy path returns 404, admin export without a session returns 401, unsigned webhook returns 400, signup without the bot check returns 403, security headers present), then runs the OWASP ZAP **baseline** scan against one HTML page and one JSON endpoint. Any alert at WARN or above fails the job.
+  - What it covers: ZAP's passive rules on every response it spiders, such as missing or weak headers, cookie flags, CSP, version and error leaks.
+  - What it doesn't: the baseline scan sends no attacks. It does not test injection, authentication logic, access control between users, or business logic. Those are covered by the unit and SQL tests, or by a manual or full active scan before launch.
+  - Exceptions live in [`.zap/rules.tsv`](../.zap/rules.tsv), one line per rule: `id<TAB>IGNORE|INFO|WARN|FAIL|OUTOFSCOPE<TAB>note`. Add a comment above each line saying why the rule doesn't apply and which test covers the risk instead. Prefer `OUTOFSCOPE` with a URL regex for the one page it concerns over `IGNORE` for the whole app.
 
 ## Common mistakes
 

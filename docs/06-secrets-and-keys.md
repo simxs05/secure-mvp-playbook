@@ -40,6 +40,9 @@ If your product stores customers' third-party credentials, encrypt each one at r
 - [`wrangler.toml`](../examples/worker/wrangler.toml): only non-secret config; a comment lists the secrets to set with `wrangler secret put`. The webhook secret in it is an obvious dev-only placeholder.
 - [`.dev.vars.example`](../examples/worker/.dev.vars.example) and the root [`.gitignore`](../.gitignore).
 - [`src/webhook-verify.ts`](../examples/worker/src/webhook-verify.ts): accepts multiple `v1,` signatures for zero-downtime rotation. Test: *accepts when one of several rotated signatures matches*.
+- Rotation from our side too: the webhook route checks `WEBHOOK_SECRET` and, while it is set, `WEBHOOK_SECRET_PREVIOUS`. Test: *accepts the previous secret while a rotation is in progress, and only then*.
+- [`src/crypto-shred.ts`](../examples/worker/src/crypto-shred.ts): the master key `DATA_KEK` can be rotated without downtime. Reads fall back to `DATA_KEK_PREVIOUS`, and `rewrapUserKeys()` moves every data key to the new master key. Test: *re-wraps every data key under a new DATA_KEK without losing data*.
+- [Operations](operations.md): an inventory of every secret in the examples with a rotation cadence, and step-by-step runbooks for both rotations.
 
 ## Common mistakes
 
