@@ -10,12 +10,19 @@
  *   POST /api/admin/export           protected: session + CSRF, written to the audit log
  *   POST /api/admin/logout-all       "sign out everywhere"
  *   POST /api/webhooks/email         signature on the raw body, replay window, atomic + idempotent processing
+ *   POST /csp-report                 CSP violation reports: size-limited, trimmed, capped per day
+ * Before any route: decoy paths and the canary API key are logged to the hash-chained audit log (honeytokens).
+ * After any route: HTML responses get CSP reporting and honour Global Privacy Control.
  */
+import { appendAudit } from "./audit-log";
 import { checkCsrf } from "./csrf";
-import { randomToken, sha256Hex } from "./crypto";
+import { keyedHash, randomToken, sha256Hex } from "./crypto";
+import { handleCspReport } from "./csp-report";
 import { sendEmail } from "./email";
 import type { Env } from "./env";
-import { html, json } from "./headers";
+import { applyPrivacySignals } from "./gpc";
+import { html, json, withCspReporting } from "./headers";
+import { handleHoneypot, isCanaryKey, isHoneypotPath, presentedKey } from "./honeytoken";
 import { rateLimit } from "./rate-limit";
 import { clearCookie, createSession, readSession, revokeAllSessions, sessionCookie } from "./session";
 import { verifyTurnstile } from "./turnstile";
@@ -39,36 +46,48 @@ export default {
     const url = new URL(req.url);
     const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
     try {
-      switch (`${req.method} ${url.pathname}`) {
-        case "POST /api/subscribe":
-          return await subscribe(req, env, url, ip);
-        case "GET /api/confirm":
-          return interstitial(url, "/api/confirm", "Confirm your subscription");
-        case "POST /api/confirm":
-          return await confirm(req, env);
-        case "POST /api/admin/magic-link":
-          return await magicLink(req, env, url, ip);
-        case "GET /api/admin/verify":
-          return interstitial(url, "/api/admin/verify", "Sign in");
-        case "POST /api/admin/verify":
-          return await verifyMagicLink(req, env, ip);
-        case "GET /api/admin/session":
-          return await currentSession(req, env);
-        case "POST /api/admin/export":
-          return await adminExport(req, env, ip);
-        case "POST /api/admin/logout-all":
-          return await logoutAll(req, env);
-        case "POST /api/webhooks/email":
-          return await emailWebhook(req, env);
-        default:
-          return json({ error: "not_found" }, 404);
-      }
+      // Tripwires first, before any auth: nothing legitimate ever requests these.
+      if (isHoneypotPath(url.pathname)) return await handleHoneypot(env, req, "path");
+      if (isCanaryKey(env, presentedKey(req))) return await handleHoneypot(env, req, "canary_key");
+
+      const res = await route(req, env, url, ip);
+      if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html")) return res;
+      return applyPrivacySignals(req, withCspReporting(res, env.APP_ORIGIN));
     } catch {
       // Never leak stack traces or internals to the client.
       return json({ error: "internal" }, 500);
     }
   },
 } satisfies ExportedHandler<Env>;
+
+async function route(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+  switch (`${req.method} ${url.pathname}`) {
+    case "POST /api/subscribe":
+      return await subscribe(req, env, url, ip);
+    case "GET /api/confirm":
+      return interstitial(url, "/api/confirm", "Confirm your subscription");
+    case "POST /api/confirm":
+      return await confirm(req, env);
+    case "POST /api/admin/magic-link":
+      return await magicLink(req, env, url, ip);
+    case "GET /api/admin/verify":
+      return interstitial(url, "/api/admin/verify", "Sign in");
+    case "POST /api/admin/verify":
+      return await verifyMagicLink(req, env, ip);
+    case "GET /api/admin/session":
+      return await currentSession(req, env);
+    case "POST /api/admin/export":
+      return await adminExport(req, env, ip);
+    case "POST /api/admin/logout-all":
+      return await logoutAll(req, env);
+    case "POST /api/webhooks/email":
+      return await emailWebhook(req, env);
+    case "POST /csp-report":
+      return await handleCspReport(req, env);
+    default:
+      return json({ error: "not_found" }, 404);
+  }
+}
 
 /**
  * Links in emails are fetched by security scanners (Safe Links, Proofpoint, Gmail) before the person clicks.
@@ -232,8 +251,7 @@ async function emailWebhook(req: Request, env: Env): Promise<Response> {
   return json({ ok: true });
 }
 
+/** Every audit row goes into the hash chain (audit-log.ts). IPs are stored only as keyed hashes. */
 async function audit(env: Env, actor: string, action: string, target: string | null, ip: string | null): Promise<void> {
-  await env.DB.prepare("INSERT INTO audit_log (at, actor, action, target, ip) VALUES (?1, ?2, ?3, ?4, ?5)")
-    .bind(Date.now(), actor, action, target, ip)
-    .run();
+  await appendAudit(env, { actor, action, target, ipHash: ip ? await keyedHash(env.IP_HASH_KEY, ip) : null });
 }

@@ -160,4 +160,4 @@ Supabase docs: Auth Hooks, Multi-Factor Authentication, RLS performance, Vault, 
 
 ---
 
-[← Automation platforms](20-automation-platforms.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Automation platforms](20-automation-platforms.md) · [Contents](../README.md#contents) · [Advanced techniques →](22-advanced-techniques.md)

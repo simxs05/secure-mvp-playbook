@@ -38,7 +38,7 @@ Run it as a 30-minute drill once a year.
 
 ## In this repo
 
-- `audit_log` in [`migrations/0001_init.sql`](../examples/worker/migrations/0001_init.sql) and the `audit()` helper in [`src/index.ts`](../examples/worker/src/index.ts). Test: *requires a session and a valid CSRF token for state-changing actions* checks that `login` and `export_subscribers` are both recorded.
+- `audit_log` in [`migrations/0001_init.sql`](../examples/worker/migrations/0001_init.sql) (hash chain added in `0002_advanced.sql`) and the `audit()` helper in [`src/index.ts`](../examples/worker/src/index.ts), which writes through [`src/audit-log.ts`](../examples/worker/src/audit-log.ts) ([chapter 22](22-advanced-techniques.md)). Test: *requires a session and a valid CSRF token for state-changing actions* checks that `login` and `export_subscribers` are both recorded.
 - `revokeAllSessions()` in [`src/session.ts`](../examples/worker/src/session.ts) is the "kill all sessions" step.
 
 ## Checklist

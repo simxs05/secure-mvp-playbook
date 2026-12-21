@@ -6,5 +6,8 @@ declare namespace Cloudflare {
     ALLOW_MOCK?: string;
     APP_ORIGIN: string;
     WEBHOOK_SECRET: string;
+    DATA_KEK?: string;
+    CANARY_API_KEY?: string;
+    IP_HASH_KEY?: string;
   }
 }

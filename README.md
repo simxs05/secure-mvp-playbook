@@ -6,7 +6,8 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-71%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-95%20passing-2ea44f)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-Next.js-000?logo=vercel)
@@ -30,14 +31,14 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[21 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[23 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, audit log, atomic webhooks and cost caps. 36 tests in the real Workers runtime with D1 |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control and CSP reports. 60 tests in the real Workers runtime with D1 |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 21 pgTAP tests against real Supabase Postgres in CI |
 | 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard. 13 tests |
-| 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), CodeQL, gitleaks over the full history, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
+| 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
 | 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist |
 
 ## The 11 non-negotiables
@@ -94,6 +95,8 @@ flowchart LR
 | 19 | [More attack surfaces: auth, uploads, SSRF, payments, deletion, logs, AI](docs/19-more-attack-surfaces.md) |
 | 20 | [Automation platforms (n8n, Make, Zapier): webhook auth, credentials, self-hosting, DPAs](docs/20-automation-platforms.md) |
 | 21 | [Advanced Supabase, Vercel and Cloudflare: JWT claims hook, MFA in RLS, BotID, Access, edge rate limits, OIDC](docs/21-advanced-platforms.md) |
+| 22 | [Advanced techniques: crypto-shredding, tamper-evident audit logs, honeytokens, Global Privacy Control, CSP reports, DBSC, passkeys](docs/22-advanced-techniques.md) |
+| 23 | [AI agents and MCP: tool poisoning, rug pulls, injection, exfiltration, token passthrough, your own coding workflow](docs/23-ai-agents-and-mcp.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 
 ## How to use it

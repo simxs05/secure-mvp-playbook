@@ -2,3 +2,9 @@
 TURNSTILE_SECRET=
 EMAIL_SEND_KEY=
 WEBHOOK_SECRET=
+# Crypto-shredding master key: generate with `openssl rand -base64 32`.
+DATA_KEK=
+# Decoy API key: any random string you plant somewhere an intruder would look.
+CANARY_API_KEY=
+# HMAC key for hashing IPs in logs: generate with `openssl rand -base64 32`.
+IP_HASH_KEY=
