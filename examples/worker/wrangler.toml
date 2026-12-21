@@ -12,9 +12,10 @@ MODE = "mock"
 ALLOW_MOCK = "true"
 APP_ORIGIN = "http://localhost:8787"
 
-# Scheduled checks (src/observability.ts): verify the audit hash chain, alert if it is broken.
+# Scheduled jobs (src/index.ts): every 30 minutes verify the audit hash chain and alert if it is broken
+# (src/observability.ts); daily at 03:17 UTC also run the retention job (src/retention.ts, RETENTION_CRON).
 [triggers]
-crons = ["*/30 * * * *"]
+crons = ["*/30 * * * *", "17 3 * * *"]
 
 [[d1_databases]]
 binding = "DB"

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "migrations": { "shop": "migrations" },
+  "controller": { "name": "Example Shop Ltd, privacy@example.com" },
+  "personalData": [
+    {
+      "example": "shop",
+      "store": "Postgres, table customers",
+      "source": "migrations/0001_init.sql",
+      "fields": ["email", "phone", "last_ip", "created_at"],
+      "purpose": "Customer accounts.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)).",
+      "dataSubjects": "Customers",
+      "retention": "Deleted 30 days after the account is closed."
+    },
+    {
+      "example": "shop",
+      "store": "Postgres, table public.orders",
+      "source": "migrations/0001_init.sql",
+      "fields": ["customer_id", "shipping_address"],
+      "purpose": "Order fulfilment \"with quotes\" | and pipes.",
+      "lawfulBasis": "Contract (Art. 6(1)(b))."
+    },
+    {
+      "example": "shop",
+      "store": "App logs",
+      "source": "src/log.ts",
+      "fields": ["request id"],
+      "purpose": "Operations."
+    }
+  ],
+  "notPersonal": [
+    { "store": "widgets.name", "example": "shop", "table": "widgets", "columns": ["name"], "reason": "A product name." }
+  ],
+  "thirdPartyHosts": [
+    { "host": "api.mail.example", "processor": "Mail Co", "purpose": "Email.", "contactedFrom": ["server"], "dataShared": "Recipient <email> address." },
+    { "host": "cdn.example.net", "contactedFrom": ["browser"] }
+  ]
+}
