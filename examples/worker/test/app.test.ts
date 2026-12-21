@@ -199,6 +199,40 @@ describe("admin: magic link, session, CSRF, audit log", () => {
     expect((await post("/api/admin/export", {}, h)).status).toBe(401);
   });
 
+  it("revokes older unused sign-in links when a new one is issued", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_1', 'owner@example.com'), ('adm_3', 'other@example.com')").run();
+    const ask = (email: string) => post("/api/admin/magic-link", { email, turnstile: "mock-pass" }, { "CF-Connecting-IP": crypto.randomUUID() });
+    await ask("other@example.com");
+    const otherAdmins = tokenFrom((await lastMailTo("other@example.com"))!.body);
+    await ask("owner@example.com");
+    const first = tokenFrom((await lastMailTo("owner@example.com"))!.body);
+    await ask("owner@example.com");
+    const second = tokenFrom((await lastMailTo("owner@example.com"))!.body);
+    expect(first).not.toBe(second);
+    expect((await postForm("/api/admin/verify", { token: first })).status).toBe(400); // the earlier request's link is dead
+    expect((await postForm("/api/admin/verify", { token: second })).status).toBe(200);
+    expect((await postForm("/api/admin/verify", { token: otherAdmins })).status).toBe(200); // other admins are unaffected
+  });
+
+  it("signs out this session only, and tells the browser to clear site data", async () => {
+    const a = await signIn();
+    const b = await signIn();
+    const res = await post("/api/admin/logout", {}, { Cookie: a.cookie, "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": a.csrf });
+    expect(res.status).toBe(200);
+    const csd = res.headers.get("Clear-Site-Data") ?? "";
+    for (const part of ['"cache"', '"cookies"', '"storage"']) expect(csd).toContain(part);
+    expect(res.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect((await call("/api/admin/session", { headers: { Cookie: a.cookie } })).status).toBe(401);
+    expect((await call("/api/admin/session", { headers: { Cookie: b.cookie } })).status).toBe(200); // other sessions survive
+    expect((await post("/api/admin/logout", {}, { Cookie: b.cookie, "Sec-Fetch-Site": "cross-site", "X-CSRF-Token": b.csrf })).status).toBe(403);
+  });
+
+  it("sends Clear-Site-Data when signing out everywhere", async () => {
+    const { cookie, csrf } = await signIn();
+    const res = await post("/api/admin/logout-all", {}, { Cookie: cookie, "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": csrf });
+    expect(res.headers.get("Clear-Site-Data")).toBe('"cache", "cookies", "storage"');
+  });
+
   it("expires idle and too-old sessions", async () => {
     const { cookie } = await signIn();
     const req = new Request(ORIGIN, { headers: { Cookie: cookie } });

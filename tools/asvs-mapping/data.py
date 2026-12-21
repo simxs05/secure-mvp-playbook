@@ -3,7 +3,7 @@ SEC=f"`{S}tests/security.test.sql`"; MIG=f"`{S}migrations/20261220000001_secure_
 def w(f): return f"`{W}{f}`"
 def v(f): return f"`{V}{f}`"
 def t(file,*names): return f"`{file}`: " + "; ".join(f"*{n}*" for n in names)
-APP=WT+"app.test.ts"; SECT=WT+"security.test.ts"; OBS=WT+"observability.test.ts"; ADV=WT+"advanced.test.ts"; VT=V+"test/vercel.test.ts"; BT=V+"test/bundle-check.test.ts"
+APP=WT+"app.test.ts"; FT=WT+"features.test.ts"; SECT=WT+"security.test.ts"; OBS=WT+"observability.test.ts"; ADV=WT+"advanced.test.ts"; VT=V+"test/vercel.test.ts"; BT=V+"test/bundle-check.test.ts"
 def pg(*names): return f"{SEC} (pgTAP): " + "; ".join(f"*{n}*" for n in names)
 def zap(*ids): return "ZAP rule " + ", ".join(ids) + " (FAIL in `.zap/rules.tsv`)"
 NONE="none"
@@ -24,7 +24,7 @@ R = {
 "1.3.1":("N","No rich-text (WYSIWYG) input in the examples and no sanitiser guidance; use a maintained sanitiser such as DOMPurify if you add one."),
 "1.3.2":("D","No eval or dynamic code execution",v("lib/security-headers.ts")+" (CSP without `unsafe-eval`); docs/05-csrf-and-headers.md",NONE+" (the Vercel CSP test checks `unsafe-inline`, not `unsafe-eval`)","none"),
 "1.3.3":("N","No general rule for sanitising data before dangerous contexts beyond the specific cases mapped here."),
-"1.3.4":("D","User-supplied SVG is not served as active content","docs/19-more-attack-surfaces.md (File uploads: separate origin, `Content-Disposition: attachment`)",NONE,"none"),
+"1.3.4":("T","User-supplied SVG is not served as active content",w("upload.ts")+" (SVG is not on the magic-byte allowlist; downloads are attachments with a sandbox CSP); docs/feature-threats/file-uploads.md",t(FT,"rejects SVG, HTML and unknown content whatever the file is called","serves downloads as attachments with the sniffed type and a safely encoded filename"),"examples"),
 "1.3.5":("N","User-supplied Markdown/CSS rendering is not covered."),
 "1.3.6":("D","Server-side URL fetches are checked against an allowlist (SSRF)","docs/19-more-attack-surfaces.md (SSRF), docs/23-ai-agents-and-mcp.md (§6)",NONE,"none"),
 "1.3.7":("O","feature not present: no server-side templates built from user input"),
@@ -47,7 +47,7 @@ R = {
 "2.3.1":("T","Business flows run in order without skipped steps",w("index.ts")+" (confirm only from `pending`; GET shows a page, only POST consumes)",t(APP,"creates a pending subscriber, emails a link, and confirms once"),"examples"),
 "2.3.2":("T","Documented business limits are enforced",w("cost-cap.ts")+", "+MIG+" (`app.hit_rate_limit`)",t(APP,"reserves budget atomically and fails closed at the cap")+"; "+pg("database-level rate limit holds even if the API is bypassed"),"examples, supabase"),
 "2.3.3":("D","Business operations are all-or-nothing transactions",w("index.ts")+" (`emailWebhook` uses one `DB.batch`); docs/08-webhooks.md",NONE+" (no test forces a mid-batch failure)","none"),
-"2.3.4":("T","Limited resources cannot be double-booked under concurrency",w("cost-cap.ts")+", "+w("crypto-shred.ts")+", "+w("index.ts")+" (atomic magic-link `UPDATE ... RETURNING`)",t(APP,"does not overspend under concurrent reservations")+"; "+t(ADV,"creates exactly one key under concurrent first writes"),"examples"),
+"2.3.4":("T","Limited resources cannot be double-booked under concurrency",w("cost-cap.ts")+", "+w("crypto-shred.ts")+", "+w("index.ts")+" (atomic magic-link `UPDATE ... RETURNING`)",t(APP,"does not overspend under concurrent reservations")+"; "+t(ADV,"creates exactly one key under concurrent first writes")+"; "+t(FT,"lets exactly one of many concurrent accepts succeed"),"examples"),
 "2.4.1":("T","Anti-automation limits stop excessive calls",w("rate-limit.ts")+", "+w("turnstile.ts")+", "+MIG,t(APP,"rate limits per IP","limits sign-in emails per address across many IPs","requires the bot check")+"; "+pg("inserts up to the limit succeed","database-level rate limit holds even if the API is bypassed"),"examples, supabase"),
 # V3
 "3.2.1":("T","Responses cannot be rendered in the wrong context (Content-Type, nosniff, CSP)",w("headers.ts"),t(APP,"sends security headers on every response")+"; "+zap("10019","10021"),"examples, zap-baseline"),
@@ -81,15 +81,14 @@ R = {
 "4.4.3":("O","feature not present: no WebSocket code in the examples"),
 "4.4.4":("O","feature not present: no WebSocket code in the examples"),
 # V5
-"5.1.1":("D","Allowed upload types and sizes are documented","docs/19-more-attack-surfaces.md (File uploads)",NONE,"none"),
-"5.2.1":("D","Uploads are size-limited",
- "docs/19-more-attack-surfaces.md; request bodies are capped in "+w("index.ts")+" (`MAX_BODY`)",NONE+" (body cap tested in *rejects oversized bodies before parsing*, but no upload code exists)","none"),
-"5.2.2":("D","Upload type checked by extension and magic bytes","docs/19-more-attack-surfaces.md",NONE,"none"),
+"5.1.1":("D","Allowed upload types and sizes are documented",w("upload.ts")+" (`ALLOWED_TYPES`, `MAX_UPLOAD_BYTES`), docs/feature-threats/file-uploads.md, docs/19-more-attack-surfaces.md (File uploads)",NONE,"none"),
+"5.2.1":("T","Uploads are size-limited",w("upload.ts")+" (`readUploadBody` checks Content-Length, then stops reading at the cap)",t(FT,"caps the size, before and while reading the body"),"examples"),
+"5.2.2":("T","Upload type checked by extension and magic bytes",w("upload.ts")+" (`sniffType`, extension must match the sniffed type)",t(FT,"accepts allowlisted types by their magic bytes and stores them under a random key","rejects SVG, HTML and unknown content whatever the file is called","rejects a real image with a dangerous or mismatched extension"),"examples"),
 "5.2.3":("N","Archive (zip bomb) limits are not covered."),
-"5.3.1":("D","Uploaded files are never executed by the server","docs/19-more-attack-surfaces.md, docs/21-advanced-platforms.md (§8 private buckets)",NONE,"none"),
-"5.3.2":("D","File paths use generated names, not user filenames","docs/19-more-attack-surfaces.md (rename to a random ID)",NONE,"none"),
-"5.4.1":("D","User filenames are ignored; `Content-Disposition` set on download","docs/19-more-attack-surfaces.md",NONE,"none"),
-"5.4.2":("N","Encoding of served filenames (RFC 6266) is not covered."),
+"5.3.1":("D","Uploaded files are never executed by the server",w("upload.ts")+" (stored under a random key, served as an attachment); docs/19-more-attack-surfaces.md, docs/21-advanced-platforms.md (§8 private buckets)",NONE,"none"),
+"5.3.2":("T","File paths use generated names, not user filenames",w("upload.ts")+" (`validateUpload` returns `uploads/<random>.<sniffed ext>`)",t(FT,"accepts allowlisted types by their magic bytes and stores them under a random key"),"examples"),
+"5.4.1":("T","User filenames are ignored; `Content-Disposition` set on download",w("upload.ts")+" (`downloadHeaders`, `contentDisposition`)",t(FT,"serves downloads as attachments with the sniffed type and a safely encoded filename"),"examples"),
+"5.4.2":("T","Served filenames are encoded per RFC 6266",w("upload.ts")+" (`contentDisposition`: ASCII fallback plus RFC 8187 `filename*`)",t(FT,"serves downloads as attachments with the sniffed type and a safely encoded filename"),"examples"),
 "5.4.3":("D","Files from untrusted sources are malware-scanned","docs/19-more-attack-surfaces.md",NONE,"none"),
 # V6
 "6.1.1":("D","Documentation defines rate limiting and anti-automation for authentication","docs/04-sessions-and-login.md, docs/07-forms-and-abuse.md, docs/13-monitoring-and-incidents.md, docs/threat-model.md",NONE+" (the controls themselves are tested under 6.3.1)","none"),
@@ -113,15 +112,15 @@ R = {
 "6.3.4":("T","No undocumented authentication pathways",v("lib/route-policy.ts")+" (explicit public and machine allowlists)",t(VT,"classifies machine, public and protected paths"),"vercel"),
 "6.4.1":("T","Activation codes are random and expire",w("crypto.ts")+", "+w("index.ts"),t(SECT,"makes unique 256-bit base64url tokens")+"; "+t(APP,"rejects expired confirmation tokens","expires sign-in links after at most 10 minutes"),"examples"),
 "6.4.2":("D","No password hints or security questions","docs/19-more-attack-surfaces.md; none exist in the examples",NONE,"none"),
-"6.4.3":("N","Password reset is not covered (passwordless examples); Supabase Auth handles it if you add passwords."),
+"6.4.3":("N","Password reset is not implemented (passwordless examples); docs/feature-threats/password-reset.md lists the controls and tests to write, and Supabase Auth handles it if you add passwords."),
 "6.4.4":("N","Recovery after a lost MFA factor is not covered."),
 "6.5.1":("T","Out-of-band codes and links work only once",w("index.ts")+" (atomic `UPDATE ... WHERE used_at IS NULL RETURNING`)",t(APP,"uses each magic link once and sets a hardened cookie","creates a pending subscriber, emails a link, and confirms once"),"examples"),
-"6.5.2":("T","Low-entropy secrets are stored hashed",w("index.ts")+" (tokens stored as SHA-256)",t(APP,"creates a pending subscriber, emails a link, and confirms once"),"examples"),
+"6.5.2":("T","Low-entropy secrets are stored hashed",w("index.ts")+", "+w("invites.ts")+", "+w("api-keys.ts")+" (tokens and key secrets stored as SHA-256)",t(APP,"creates a pending subscriber, emails a link, and confirms once")+"; "+t(FT,"stores only the hash of the invite token and lets the invited user join once","shows the key once and stores only a hash of its secret"),"examples"),
 "6.5.3":("D","Codes and links come from a CSPRNG",w("crypto.ts")+" (`crypto.getRandomValues`)",NONE+" (the token test checks length and uniqueness, not the generator)","analyze (CodeQL)"),
 "6.5.4":("T","Out-of-band codes have at least 20 bits of entropy",w("crypto.ts"),t(SECT,"makes unique 256-bit base64url tokens"),"examples"),
 "6.5.5":("T","Out-of-band requests expire within 10 minutes",w("index.ts")+" (`MAGIC_TTL_MS`)",t(APP,"expires sign-in links after at most 10 minutes"),"examples"),
 "6.6.1":("O","feature not present: no SMS or phone authentication"),
-"6.6.2":("N","A magic link is bound to the admin, not to the browser or request that asked for it; earlier unused links stay valid until they expire."),
+"6.6.2":("T","Out-of-band links work only for the request that created them",w("index.ts")+" (`magicLink` deletes older unused links in the same batch as the insert; links are not bound to the requesting browser, so cross-device sign-in still works)",t(APP,"revokes older unused sign-in links when a new one is issued"),"examples"),
 "6.6.3":("O","not applicable: no short codes, links carry 256-bit tokens"),
 "6.8.1":("D","Identity cannot be spoofed across identity providers","docs/19-more-attack-surfaces.md (never link accounts on an unverified email)",NONE,"none"),
 "6.8.2":("O","platform-managed: Supabase Auth and PostgREST verify their own JWT signatures; the example sessions are opaque"),
@@ -137,10 +136,10 @@ R = {
 "7.2.4":("D","New session token on authentication",w("session.ts")+" (fresh server-side ID on every sign-in); docs/04-sessions-and-login.md",NONE+" (an earlier session is not ended on re-login)","none"),
 "7.3.1":("T","Inactivity timeout forces re-authentication",w("session.ts")+" (`IDLE_MS`)",t(APP,"expires idle and too-old sessions"),"examples"),
 "7.3.2":("T","Absolute session lifetime forces re-authentication",w("session.ts")+" (`ABSOLUTE_MS`)",t(APP,"expires idle and too-old sessions"),"examples"),
-"7.4.1":("T","A terminated session cannot be used again",w("session.ts")+" (`revokeAllSessions`, expired rows deleted)",t(APP,"signs out everywhere","expires idle and too-old sessions"),"examples"),
+"7.4.1":("T","A terminated session cannot be used again",w("session.ts")+" (`revokeSession`, `revokeAllSessions`, expired rows deleted)",t(APP,"signs out everywhere","signs out this session only, and tells the browser to clear site data","expires idle and too-old sessions"),"examples"),
 "7.4.2":("D","All sessions end when an account is disabled or deleted",w("session.ts")+" (`revokeAllSessions`); docs/03-accounts-and-2fa.md (offboarding), docs/04-sessions-and-login.md",NONE+" (no account-disable flow exists)","none"),
 "7.4.3":("D","Option to end other sessions after an auth factor changes","docs/04-sessions-and-login.md (call sign-out-everywhere on reset and privilege change)",NONE,"none"),
-"7.4.4":("N","No UI in the examples, so no visible logout control; `POST /api/admin/logout-all` is the server side."),
+"7.4.4":("N","No UI in the examples, so no visible logout control; `POST /api/admin/logout` and `POST /api/admin/logout-all` are the server side."),
 "7.4.5":("D","Admins can end sessions for a user",w("session.ts")+" (`revokeAllSessions(userId)`)",NONE+" (only self-service sign-out-everywhere is exposed and tested)","none"),
 "7.5.1":("D","Re-authentication before changing sensitive account attributes","docs/15-supabase.md (§4 `double_confirm_changes`)",NONE,"none"),
 "7.5.2":("N","Users cannot list their sessions; they can only end all of them."),
@@ -203,7 +202,7 @@ R = {
 "14.2.2":("T","Sensitive responses are not cached by servers",w("headers.ts")+" (`Cache-Control: no-store`), "+v("next.config.ts"),t(APP,"sends security headers on every response")+"; "+t(OBS,"GET /healthz answers {ok, db} and nothing else"),"examples"),
 "14.2.3":("T","Sensitive data is not sent to trackers or other untrusted parties",v("lib/security-headers.ts")+" (`connect-src` pinned), "+w("observability.ts"),t(VT,"pins connect-src to one database host and uses a nonce")+"; "+t(OBS,"sends one signed, Slack-compatible message without raw personal data"),"examples, vercel"),
 "14.2.4":("T","Encryption, retention and logging controls on sensitive data",w("crypto-shred.ts")+", "+w("crypto.ts")+" (`keyedHash`), "+w("observability.ts"),t(ADV,"makes data unreadable after shredding and records the shredding")+"; "+t(APP,"stores no raw email in rate-limit keys")+"; "+t(OBS,"drops sensitive fields whole, at any depth, and keeps the rest"),"examples"),
-"14.3.1":("N","Sign-out clears the session cookie but sends no `Clear-Site-Data` header."),
+"14.3.1":("T","Sign-out clears authenticated data from the browser",w("session.ts")+" (`signOutHeaders`: `Clear-Site-Data` on both sign-out routes; a front end must also clear its own state)",t(APP,"signs out this session only, and tells the browser to clear site data","sends Clear-Site-Data when signing out everywhere"),"examples"),
 "14.3.2":("T","Anti-caching headers on sensitive responses",w("headers.ts"),t(APP,"sends security headers on every response"),"examples"),
 "14.3.3":("D","Browser storage holds no sensitive data","docs/04-sessions-and-login.md (no tokens in `localStorage`); "+f"`examples/privacy-audit/audit.mjs`"+" lists storage keys",NONE+" for the app itself","privacy-audit"),
 # V15
