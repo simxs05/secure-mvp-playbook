@@ -110,7 +110,7 @@ export function runAll(cases = CASES) {
   return cases.map(runCase);
 }
 
-const esc = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 export function table(results) {
   const out = ["| ID | Attack | Expected gate | Result |", "|---|---|---|---|"];

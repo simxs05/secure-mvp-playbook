@@ -235,7 +235,7 @@ describe("CLI", () => {
     const out = run([join(FIX, "insecure-worker")]).stdout;
     assert.match(out, /^# Security audit: insecure-worker/m);
     assert.match(out, /## Fix in this order/);
-    assert.match(out, /https:\/\/github\.com\/simxs05\/secure-mvp-playbook\/blob\/main\/docs\/08-webhooks\.md/);
+    assert.ok(out.includes("https://github.com/simxs05/secure-mvp-playbook/blob/main/docs/08-webhooks.md"));
     assert.match(out, /## Not checked by this tool/);
   });
 
@@ -251,5 +251,21 @@ describe("CLI", () => {
     assert.doesNotMatch(src, /from\s+["']node:(?:http|https|net|dns|tls|dgram)["']/);
     assert.doesNotMatch(src, /\bfetch\s*\(\s*[`"'h]/);
     assert.doesNotMatch(src, /WebSocket|XMLHttpRequest/);
+  });
+});
+
+describe("regex performance", () => {
+  test("SQL interpolation check finishes fast on a long adversarial helper call", () => {
+    const dir = mkdtempSync(join(tmpdir(), "audit-redos-"));
+    try {
+      writeFileSync(join(dir, "package.json"), "{}");
+      const evil = `db.prepare(\`SELECT \${f(${"'a' ".repeat(5000)}x)}\`);\ndb.prepare(\`SELECT \${f('a', 'b')}\`);\n`;
+      writeFileSync(join(dir, "index.js"), evil);
+      const t0 = Date.now();
+      audit(dir);
+      assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

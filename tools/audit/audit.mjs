@@ -26,7 +26,7 @@
  * Exit code: 0 below the --fail-on threshold, 1 at or above it, 2 usage error. Node 22, no dependencies.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -320,14 +320,21 @@ function walk(root, excludes) {
       } else if (e.isFile()) {
         if (!(TEXT_EXT.has(ext(e.name)) || isEnvName(e.name) || e.name === "_headers" || e.name === ".gitignore")) continue;
         if (/\.min\.(js|css)$/.test(e.name)) continue;
-        let size = 0;
+        // Open once and stat/read the same descriptor, so the size check and the read see the same file.
+        let fd;
         try {
-          size = statSync(abs).size;
+          fd = openSync(abs, "r");
         } catch {
           continue;
         }
-        if (size > MAX_FILE) continue;
-        files.push({ rel, abs, name: e.name, text: readFileSync(abs, "utf8") });
+        try {
+          if (fstatSync(fd).size > MAX_FILE) continue;
+          files.push({ rel, abs, name: e.name, text: readFileSync(fd, "utf8") });
+        } catch {
+          continue;
+        } finally {
+          closeSync(fd);
+        }
       }
     }
   };
@@ -784,7 +791,7 @@ export function audit(target, { inherit = false, noGit = false, exclude = [] } =
     for (const m of t.matchAll(/\.(?:prepare|query|execute|exec|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)\s*\(\s*(`(?:[^`\\]|\\.)*`|["'][^"'\n]*["']\s*\+)/g)) {
       const parts = m[1].startsWith("`") ? [...m[1].matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1]) : ["concatenation"];
       // Constants (UPPER_CASE) and helper calls with only literal arguments are not user input.
-      const risky = parts.filter((p) => !/^\s*(?:[A-Z][A-Z0-9_]*|[\w.]+\(\s*(?:["'][^"']*["']\s*,?\s*)*\))\s*$/.test(p));
+      const risky = parts.filter((p) => !/^\s*(?:[A-Z][A-Z0-9_]*|[\w.]+\(\s*(?:["'][^"']*["'](?:\s*,\s*["'][^"']*["'])*\s*,?\s*)?\))\s*$/.test(p));
       if (risky.length) {
         const [line, lt] = at(m.index);
         add("sql-string-interpolation", f.rel, line, lt);

@@ -27,7 +27,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -134,9 +135,12 @@ export function diffLockfiles(baseLock, headLock) {
   return { added: [...added.values()], changed: [...changed.values()] };
 }
 
+/** npm package name rule (lowercase, optional scope, URL-safe characters). */
+export const NPM_NAME_RE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+
 /** URL of the full packument; scoped names keep the @ and encode the slash. */
 export function packumentUrl(registry, name) {
-  return `${normaliseRegistry(registry)}${name.startsWith("@") ? name.replace("/", "%2f") : encodeURIComponent(name)}`;
+  return `${normaliseRegistry(registry)}${name.startsWith("@") ? name.replace(/\//g, "%2f") : encodeURIComponent(name)}`;
 }
 
 /**
@@ -160,6 +164,10 @@ export async function checkOnline(pkgs, policy, { fetchImpl = fetch, now = new D
   async function worker() {
     while (next < names.length) {
       const name = names[next++];
+      if (name.length > 214 || !NPM_NAME_RE.test(name)) {
+        errors.push(`${JSON.stringify(name)}: not a valid npm package name; not sent to the registry`);
+        continue;
+      }
       let doc;
       try {
         const res = await fetchImpl(packumentUrl(registry, name), { headers: { accept: "application/json" } });
@@ -319,7 +327,18 @@ export async function main(argv = process.argv.slice(2), { fetchImpl = fetch, lo
     md.push(`### ${errors.length} problem(s)`, "", ...errors.map((e) => `- ${e}`), "");
   }
   if (warnings.length) md.push("### Warnings", "", ...warnings.map((w) => `- ${w}`), "");
-  if (opts.md) writeFileSync(resolve(opts.root, opts.md), md.join("\n"));
+  if (opts.md) {
+    // The report is Markdown built above, written only inside the repo root or the runner/OS temp dir.
+    const root = resolve(opts.root);
+    const out = resolve(root, opts.md);
+    const dirs = [root, process.env.RUNNER_TEMP, tmpdir()].filter(Boolean).map((d) => resolve(d));
+    const inside = (d) => {
+      const rel = relative(d, out);
+      return rel && !rel.startsWith("..") && !isAbsolute(rel);
+    };
+    if (!out.endsWith(".md") || !dirs.some(inside)) throw new Error(`--md must be a .md file inside the repo or temp dir: ${opts.md}`);
+    writeFileSync(out, String(md.join("\n")));
+  }
 
   for (const w of warnings) log(`dep-policy: warning: ${w}`);
   if (opts.base) {

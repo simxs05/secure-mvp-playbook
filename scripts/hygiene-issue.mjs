@@ -235,11 +235,13 @@ export async function collect({ root, repo, offline, fetchImpl = fetch, exec = r
   if (!zm) data.zap = { error: "no pinned ghcr.io/zaproxy/zaproxy image in dast.yml" };
   else {
     data.zap = { tag: zm[1], digest: zm[2], pinnedSince: pinnedSince(root, zm[2], ".github/workflows/dast.yml"), current: null };
-    if (!offline) {
+    const tag = zm[1];
+    if (!offline && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag)) data.zap.error = "zap tag is not a valid OCI tag; not queried";
+    else if (!offline) {
       try {
         // Anonymous pull token, then HEAD the tag: the registry returns the digest it points at (OCI distribution spec).
         const { token } = await getJson(fetchImpl, "https://ghcr.io/token?scope=repository:zaproxy/zaproxy:pull");
-        const res = await fetchImpl(`https://ghcr.io/v2/zaproxy/zaproxy/manifests/${zm[1]}`, {
+        const res = await fetchImpl(`https://ghcr.io/v2/zaproxy/zaproxy/manifests/${encodeURIComponent(tag)}`, {
           method: "HEAD",
           headers: {
             authorization: `Bearer ${token}`,
