@@ -1,0 +1,2 @@
+# The insecure fixture must contain a committed .env file: it is what the audit looks for.
+!insecure-next-supabase/.env

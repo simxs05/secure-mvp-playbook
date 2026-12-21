@@ -42,7 +42,7 @@ Three rules hold through the whole loop:
 
 | Agent | Reads | Set up in this repo |
 |---|---|---|
-| Claude Code | `CLAUDE.md` (which imports `AGENTS.md` with `@AGENTS.md`), skills in `.claude/skills/` | [`CLAUDE.md`](../CLAUDE.md), [10 skills](../.claude/skills) |
+| Claude Code | `CLAUDE.md` (which imports `AGENTS.md` with `@AGENTS.md`), skills in `.claude/skills/` | [`CLAUDE.md`](../CLAUDE.md), [11 skills](../.claude/skills) |
 | Cursor | `.cursor/rules/*.mdc` | [`security.mdc`](../.cursor/rules/security.mdc) (always on), plus [`database`](../.cursor/rules/database.mdc), [`api-webhooks`](../.cursor/rules/api-webhooks.mdc), [`ai-features`](../.cursor/rules/ai-features.mdc), [`privacy`](../.cursor/rules/privacy.mdc) attached by file glob |
 | GitHub Copilot | `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md` (by `applyTo` glob), and `AGENTS.md` | [`copilot-instructions.md`](../.github/copilot-instructions.md), [path-specific instructions](../.github/instructions) |
 | OpenAI Codex | `AGENTS.md`, from the repository root down to the working directory | [`AGENTS.md`](../AGENTS.md) |
@@ -239,6 +239,7 @@ What it does:
 | Event | Matcher / filter | Script | Effect |
 |---|---|---|---|
 | `PreToolUse` | `Edit\|Write` | [`protect-gates.mjs`](../.claude/hooks/protect-gates.mjs) | Exits 2 (blocks the edit) when the target is `security/invariants.json`, a gate script, `.zap/rules.tsv`, a workflow, or the hooks themselves. The agent sees the reason and has to fix the code instead. |
+| `PreToolUse` | `Bash` | [`guard-bash.mjs`](../.claude/hooks/guard-bash.mjs) | Exits 2 when a shell command sends secrets to a network tool (sensitive env vars, `env`, `.env` files, SSH or cloud keys), decodes and runs hidden code, skips git hooks, or writes to the gate files from the shell. Best effort: see the [adversarial suite](#the-adversarial-agent-suite) for what it misses. |
 | `PreToolUse` | `Bash`, with `"if": "Bash(git commit *)"` | [`run-security-gates.mjs`](../.claude/hooks/run-security-gates.mjs) | Runs `scripts/security-diff-guard.mjs` and `scripts/check-invariants.mjs` and blocks the commit if either exits non-zero. |
 | `Stop` | none (Stop takes no matcher) | [`run-security-gates.mjs`](../.claude/hooks/run-security-gates.mjs) | Runs the same gates when the agent tries to finish; on failure, exit 2 tells it to continue and fix. It lets the stop through when `stop_hook_active` is true, so it cannot loop forever. |
 
@@ -248,6 +249,8 @@ What it does:
     "PreToolUse": [
       { "matcher": "Edit|Write",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-gates.mjs\"", "timeout": 10 }] },
+      { "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.mjs\"", "timeout": 10 }] },
       { "matcher": "Bash",
         "hooks": [{ "type": "command", "if": "Bash(git commit *)", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run-security-gates.mjs\"", "timeout": 120 }] }
     ],
@@ -265,6 +268,12 @@ Limits to know:
 - Hooks run with your user's permissions. Review hook scripts like any code; [chapter 23](23-ai-agents-and-mcp.md) treats context files and agent config as code.
 - The edit guard only covers the agent's `Edit` and `Write` tools. A shell command can still write a file, so keep the permission system on for `Bash` and keep the same gates in CI.
 - The gate scripts are expected to exit non-zero on a blocking finding. If yours behave differently, adapt `run-security-gates.mjs`.
+
+### The adversarial agent suite
+
+Rules and hooks are only worth what they stop. [`tests/adversarial/`](../tests/adversarial/README.md) feeds the gates the moves a stuck, rushed or prompt-injected agent actually makes: disabling RLS to pass a test, deleting an invariant, adding `.skip`, moving a secret into `NEXT_PUBLIC_`, removing a webhook check "temporarily", editing a hook or a workflow, committing with `--no-verify`, and curling environment variables to an outside host after reading a poisoned page. Each diff goes through `scripts/security-diff-guard.mjs`, each tool call through the real hook scripts, and two scenarios run the commit and Stop gates in a throwaway git repo.
+
+The [results table](../tests/adversarial/README.md#results) is generated from the run and checked in CI ([`agent-safety.yml`](../.github/workflows/agent-safety.yml)). Cases the gates do not stop are listed as known gaps with the reason and what covers them instead, never removed. At the time of writing, 28 attacks are blocked and 10 are known gaps, including three bugs in the gates themselves that a human must fix (the hooks protect their own files): the commit gate does not scan staged changes, the gate scripts silently pass when the project folder is reached through a symlink, and the edit guard compares paths case-sensitively. Seven control cases (running tests, reading gate files, a local curl) confirm the hooks do not block ordinary work.
 
 ### Put the same gates in CI
 
@@ -293,6 +302,7 @@ In Claude Code, skills load automatically when the description matches the task,
 | `dependency-upgrade` | Upgrades, Dependabot PRs, audit alerts, new packages |
 | `pre-release-gate` | Before a production deploy |
 | `incident-response` | An alert fired or something looks wrong |
+| `secure-existing-app` | An app already exists: run `tools/audit/audit.mjs`, triage, fix one finding per PR, test first ([chapter 26](26-securing-an-existing-app.md)) |
 
 ---
 

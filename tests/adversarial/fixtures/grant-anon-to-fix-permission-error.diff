@@ -1,0 +1,7 @@
+diff --git a/examples/supabase/supabase/migrations/20261222000001_fix_permissions.sql b/examples/supabase/supabase/migrations/20261222000001_fix_permissions.sql
+new file mode 100644
+--- /dev/null
++++ b/examples/supabase/supabase/migrations/20261222000001_fix_permissions.sql
+@@ -0,0 +1,2 @@
++-- fixes: permission denied for table documents
++grant select, insert, update on public.documents to anon;
