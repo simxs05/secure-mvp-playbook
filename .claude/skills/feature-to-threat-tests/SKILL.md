@@ -9,7 +9,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5.
 
 ## Procedure
 
-Pick the closest file in docs/feature-threats/ (if present) or the chapter. Build a table: attack scenario, what to verify, test name, control. Write each row as a failing test, then implement until it passes.
+Pick the closest file in docs/threat-models/ (if present) or the chapter. Build a table: attack scenario, what to verify, test name, control. Write each row as a failing test, then implement until it passes.
 
 ## Failure criteria
 

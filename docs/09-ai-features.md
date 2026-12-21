@@ -31,7 +31,7 @@ Only send what the task needs. Strip identifiers where you can. Name the AI prov
 
 ## In this repo
 
-- [`src/cost-cap.ts`](../examples/worker/src/cost-cap.ts). Test: *blocks a paid call that would exceed the daily cap*.
+- [`src/cost-cap.ts`](../examples/worker/src/cost-cap.ts). Test: *reserves budget atomically and fails closed at the cap*.
 - The audit log ([chapter 13](13-monitoring-and-incidents.md)) is where human approvals should be recorded: who approved what, when.
 
 ## Common mistakes
