@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/env-audit.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
 
