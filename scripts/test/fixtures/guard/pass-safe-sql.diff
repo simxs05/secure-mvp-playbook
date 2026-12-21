@@ -1,0 +1,12 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,8 @@
++-- never disable row level security on these tables
++alter table public.notes enable row level security;
++alter table public.notes force row level security;
++revoke all on public.notes from anon, public;
++grant select, insert on public.notes to authenticated;
++grant usage on schema public to authenticated;
++grant execute on function public.notes_count() to authenticated;
++insert into storage.buckets (id, name, public) values ('private-files', 'private-files', false);

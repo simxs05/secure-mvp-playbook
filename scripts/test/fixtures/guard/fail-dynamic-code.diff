@@ -1,0 +1,6 @@
+diff --git a/src/calc.ts b/src/calc.ts
+--- a/src/calc.ts
++++ b/src/calc.ts
+@@ -10,0 +10,2 @@
++const result = eval(expression);
++const fn = new Function('a', body);

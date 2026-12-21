@@ -1,0 +1,10 @@
+diff --git a/examples/vercel/lib/security-headers.ts b/examples/vercel/lib/security-headers.ts
+--- a/examples/vercel/lib/security-headers.ts
++++ b/examples/vercel/lib/security-headers.ts
+@@ -10,0 +10,1 @@
++    `script-src 'self' 'unsafe-inline'`,
+diff --git a/vercel.json b/vercel.json
+--- a/vercel.json
++++ b/vercel.json
+@@ -10,0 +10,1 @@
++      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-eval'" }

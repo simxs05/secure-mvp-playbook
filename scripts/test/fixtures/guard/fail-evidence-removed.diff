@@ -1,0 +1,5 @@
+diff --git a/security/invariants.json b/security/invariants.json
+--- a/security/invariants.json
++++ b/security/invariants.json
+@@ -130,1 +130,0 @@
+-        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "rejects replays outside the 5-minute window" },

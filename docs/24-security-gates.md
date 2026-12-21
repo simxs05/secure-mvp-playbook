@@ -1,0 +1,150 @@
+# 24 · Security gates: invariants, a diff guard and evidence that CI can check
+
+The earlier chapters say what to do. This one makes the most important rules machine-checked, so a change cannot quietly undo them. That matters more once an AI coding agent writes part of your code ([chapter 23](23-ai-agents-and-mcp.md)): an agent that hits an error will sometimes "fix" it by turning RLS off, skipping a test or adding `'unsafe-inline'` to the CSP, and then describe the change as a small fix. A human reviewer can miss that in a long diff. A script does not get tired.
+
+This repo has three gates, all plain Node scripts with no dependencies, run by [`.github/workflows/security-gates.yml`](../.github/workflows/security-gates.yml):
+
+| Gate | Script | What it checks | When it runs |
+| --- | --- | --- | --- |
+| Invariants | [`scripts/check-invariants.mjs`](../scripts/check-invariants.mjs) | Every rule in [`security/invariants.json`](../security/invariants.json) names tests that really exist, with the exact title, and are not skipped | Every push and pull request |
+| Diff guard | [`scripts/security-diff-guard.mjs`](../scripts/security-diff-guard.mjs) | The lines a pull request adds (and some it removes) contain no known dangerous pattern | Every pull request |
+| Evidence | [`scripts/security-evidence.mjs`](../scripts/security-evidence.mjs) | Runs the test suites, then reports each invariant as pass, fail or unknown, with the commit and date | Every push and pull request; the report is uploaded as the `security-evidence` artifact |
+
+Run them locally before you push:
+
+```bash
+node scripts/check-invariants.mjs
+node scripts/security-diff-guard.mjs              # compares with origin/main; --base <ref> for another branch
+node scripts/security-diff-guard.mjs --worktree   # also scans uncommitted changes to tracked files
+node --test scripts/test/*.test.mjs               # the gates' own tests
+```
+
+## 1. Invariants: rules that name their tests
+
+**What goes wrong.** A rule written only in a document ("every table has RLS") is checked once, by whoever wrote it. Six months later a migration adds a table, nobody re-reads the document, and the rule is false. Or the test that proved it gets renamed, deleted or skipped, and nobody notices that the rule now has no proof.
+
+**The fix.** [`security/invariants.json`](../security/invariants.json) lists 29 invariants. Each one has an `id`, a `title`, a `rationale`, a `severity`, the [ASVS 5.0](asvs-mapping.md) requirements it supports, and its `evidence`: the suite, file and exact test title of every test that fails if the rule breaks. For example, `SEC-001` (every table has RLS enabled and forced) points at two pgTAP assertions in `examples/supabase/supabase/tests/security.test.sql`.
+
+`check-invariants.mjs` fails the build when:
+- an evidence file does not exist, or sits outside its suite's folder;
+- a test title is not in that file, character for character (as an `it(...)` or `test(...)` name in TypeScript and JavaScript, or as a quoted pgTAP description in SQL);
+- the only matching test is marked `.skip` or `.todo`;
+- an ASVS id is not in the requirement table of [`asvs-mapping.md`](asvs-mapping.md);
+- ids are duplicated or reuse a retired id, or a field is missing.
+
+So renaming or deleting a test that an invariant depends on fails CI, with a message that names the invariant.
+
+### Adding an invariant
+
+1. Write the test first and make sure it fails when the control is removed. A test that cannot fail is not evidence.
+2. Add an entry to `security/invariants.json` with the next free id (`SEC-030`, ...). Copy the test title exactly from the `it(...)` string or pgTAP description.
+3. Use only ASVS ids that already appear in [`asvs-mapping.md`](asvs-mapping.md). If the requirement is not there yet, add the row to the mapping first, in the same pull request.
+4. Run `node scripts/check-invariants.mjs` and the suite that holds the test.
+
+### Removing or weakening one
+
+Don't do it to make a build pass ([AGENTS.md](../AGENTS.md)). If an invariant really no longer applies (the feature was removed, or it was merged into another), move its id to a top-level `retired` list with a reason, so the id is never reused:
+
+```json
+"retired": [
+  { "id": "SEC-011", "reason": "security-guard: allow invariant-removed -- webhooks removed with the newsletter feature" }
+]
+```
+
+The diff guard flags any removed invariant or evidence entry, and the `security-guard: allow` text in the reason is what lets that one removal through (see [Exceptions](#exceptions)).
+
+## 2. The diff guard: dangerous patterns in what you add
+
+**What goes wrong.** Most security regressions are one line: a `disable row level security` in a migration, a `grant select ... to anon`, a `NEXT_PUBLIC_` prefix on a secret, a `.only(` left in a test file so the other tests in it stop running.
+
+**The fix.** `security-diff-guard.mjs` takes the diff between your branch and its merge base with the target branch (default `origin/main`) and scans only the lines the change adds. Existing code is not re-litigated on every pull request. A few rules also look at removed lines. `node scripts/security-diff-guard.mjs --list-rules` prints them:
+
+| Rule | Flags | Files |
+| --- | --- | --- |
+| `rls-disabled` | `disable row level security`, `no force row level security` | SQL, code |
+| `grant-to-anon` | A `GRANT` whose grantee list includes `anon` or `PUBLIC`, also across several lines | SQL |
+| `public-bucket` | `storage.buckets` set to public in SQL, `createBucket(..., { public: true })`, `public = true` in TOML | SQL, code, TOML |
+| `csp-unsafe-script` | `'unsafe-inline'` or `'unsafe-eval'` inside `script-src` only. `style-src 'unsafe-inline'`, which the Vercel example uses, does not trigger it | Config and code, not tests |
+| `next-public-secret` | `NEXT_PUBLIC_` names containing SECRET, SERVICE_ROLE, PRIVATE, PASSWORD, TOKEN, API_KEY or ACCESS_KEY (publishable names such as `NEXT_PUBLIC_SUPABASE_ANON_KEY` pass) | Config and code |
+| `dangerous-html` | `dangerouslySetInnerHTML`, assignments to `innerHTML` or `outerHTML` | Code |
+| `dynamic-code` | `eval(` and `new Function(` | Code |
+| `no-verify` | `--no-verify` (skipping git hooks) | Config and code |
+| `test-skip-only` | `.skip(`, `.only(`, `xit(`, `fit(` and similar | Test files |
+| `cors-wildcard-credentials` | `Access-Control-Allow-Origin: *` (or a CORS `origin: true`) added in the same file as allowing credentials | Config and code |
+| `verify-removed` | More calls to `verify...()`, `timingSafeEqual()`, `checkCsrf()`, `isAuthorizedCron()` or `constructEvent()` removed than added across the whole diff. Moving a call to another file is fine | Code, SQL |
+| `invariant-removed`, `evidence-removed` | An invariant id or an evidence test removed from `security/invariants.json` and not added back | That file |
+
+Markdown and other prose files are not scanned, so documentation can name these patterns. Diff fixtures (`.diff`, `.patch`) are not scanned either.
+
+### Exceptions
+
+Sometimes a flagged line is intended: a test that feeds a secret-looking name to the code that rejects it, or a public read-only lookup table granted to `anon`. Put a comment on the flagged line, or on the added line directly above it:
+
+```sql
+-- security-guard: allow grant-to-anon -- public list of country codes, no personal data, RLS still on
+grant select on public.country_codes to anon;
+```
+
+The format is `security-guard: allow <rule-id> -- <reason>`. The rule id must match and the reason must not be empty; otherwise the exception does not count and the guard says why. For rules about removed lines there is no line to comment on, so the comment can be on any added line of the diff (in JSON, inside a string value, as in the `retired` example above). Every accepted exception is printed in the job log with its reason, so reviewers see it. Treat a new exception like any other security-relevant code: it needs a reviewer who understands why it is safe.
+
+The gate scripts use the same mechanism on themselves where a rule's own description would trigger it.
+
+## 3. Evidence: what actually ran
+
+**What goes wrong.** "All tests pass" says nothing about which security rules were checked. A suite that did not run, a skipped test, or a job that silently produced no output all look the same as a pass in a summary.
+
+**The fix.** The `evidence` job runs the Worker and Vercel suites with Vitest's JSON reporter and the privacy-audit suite with Node's TAP reporter, then `security-evidence.mjs` matches every evidence test against those results:
+- an evidence test is `passed`, `failed`, `skipped` or `not-run`;
+- an invariant is **pass** only if every one of its evidence tests ran and passed in this run, **fail** if any failed, and **unknown** otherwise. Nothing that did not run is ever reported as a pass;
+- the job fails if any invariant fails, or if a suite it is required to run (`--require worker,vercel,privacy-audit`) produced no results or did not run one of its evidence tests.
+
+The output is `security-evidence.json` (machine-readable) and `security-evidence.md` (also shown in the job summary), with the commit SHA, the date, the suites that ran, per-invariant status and a **limits** section. Download it from the run's artifacts.
+
+The pgTAP suite runs in the `supabase` job of [`test.yml`](../.github/workflows/test.yml), not in the evidence job, so the database invariants (`SEC-001` to `SEC-009`, and parts of `SEC-022` and `SEC-023`) show as **unknown** in the evidence report. Those tests still gate every pull request through `test.yml`. The script accepts verbose pgTAP output with `--tap supabase=<file>` if you capture it; check the current Supabase CLI docs for how.
+
+## 4. Data inventory
+
+[`security/data-inventory.json`](../security/data-inventory.json) lists every personal-data field the examples store (from their migrations and source), with purpose, retention, suggested lawful basis and where it is stored, plus every third-party host the code contacts and from where (browser or server). Where the example code enforces no retention, the inventory says so instead of pretending.
+
+The [privacy audit](../examples/privacy-audit) can enforce the host list:
+
+```bash
+node audit.mjs https://your-site.com --inventory ../../security/data-inventory.json
+```
+
+It exits 1 if the page contacted a third-party host that the inventory does not list for the browser. An entry is either an exact host or `*.example.com` (any subdomain, not the domain itself). Run it before each release; a new host means updating the inventory and the privacy policy ([chapter 17](17-privacy-policy-and-terms.md)), or removing the host.
+
+## What the gates do NOT prove
+
+- **They check known patterns, not intent.** The diff guard reads lines. A regression written in a form it does not recognise (building the SQL string at runtime, a renamed verification function, a new framework's way of turning off CSRF) passes. Review still matters.
+- **An exception is a human decision.** The guard checks that a reason exists, not that the reason is true.
+- **A passing invariant means its tests passed on the example code.** It says nothing about your deployed app, your platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secret storage) or data already in production.
+- **Tests only cover the cases someone thought of.** An invariant can be broken in a way none of its evidence tests exercises.
+- **The guard only sees tracked changes.** With `--worktree` it includes uncommitted edits to tracked files, but not new untracked files until they are committed (or `git add`ed).
+- **The privacy audit sees one page load.** Hosts contacted after login, on other pages or only for some visitors are not seen unless you audit those pages too.
+- **None of this is an audit or a penetration test.** It keeps the controls this playbook already has from silently disappearing.
+
+## Common mistakes
+
+- Editing `security/invariants.json` or adding an exception to get a red build green, instead of fixing the cause.
+- Writing an exception reason that only restates the rule ("needed", "intended"). Say why it is safe.
+- Adding an invariant whose test cannot fail. Break the control once on purpose and watch the test go red.
+- Treating `unknown` as `pass` in a release decision. Unknown means not verified.
+- Turning the diff guard off for "just this pull request" by changing the workflow. A changed workflow file is itself a security change and needs review.
+
+## Checklist
+
+- [ ] `node scripts/check-invariants.mjs` passes, and every invariant names at least one test that can fail
+- [ ] The diff guard runs on every pull request against the target branch, with a read-only token
+- [ ] Every `security-guard: allow` comment has a reason a reviewer agreed with
+- [ ] The evidence artifact for the release commit shows no `fail`, and every `unknown` is explained
+- [ ] `security/data-inventory.json` matches the migrations and the hosts the app really contacts; the privacy audit passes with `--inventory`
+- [ ] New security controls come with a test and an invariant in the same pull request
+
+## Further reading
+
+OWASP ASVS 5.0 (the [mapping](asvs-mapping.md) in this repo) · OWASP Secure Code Review Guide · GitHub docs on required status checks and branch protection · Vitest docs on reporters · Node.js docs on the test runner and its reporters · pgTAP documentation · [AGENTS.md](../AGENTS.md) for the rules coding agents follow in this repo, and the `security-diff-review` and `pre-release-gate` skills in [`.claude/skills/`](../.claude/skills).
+
+---
+
+[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)

@@ -1,0 +1,5 @@
+diff --git a/examples/vercel/test/env.test.ts b/examples/vercel/test/env.test.ts
+--- a/examples/vercel/test/env.test.ts
++++ b/examples/vercel/test/env.test.ts
+@@ -10,0 +10,1 @@
++  expect(leakedPublicSecrets({ NEXT_PUBLIC_STRIPE_SECRET: "x" })).toHaveLength(1); // security-guard: allow next-public-secret -- the test feeds a bad name on purpose

@@ -1,0 +1,19 @@
+---
+description: Privacy rules for personal data, cookies, storage, logging, third-party hosts, exports and deletion
+globs: **/*.html, **/layout.tsx, **/_document.tsx, **/app/head.tsx, **/*cookie*.ts, **/*analytics*.ts, **/observability.ts, **/*log*.ts, **/*export*.ts, **/*delete*.ts, **/privacy-policy.md, **/templates/**
+alwaysApply: false
+---
+
+# Privacy rules
+
+Background: `docs/10-privacy-and-gdpr.md`, `docs/17-privacy-policy-and-terms.md`, `docs/19-more-attack-surfaces.md`. Checklist: `.claude/skills/privacy-review/SKILL.md`. Not legal advice.
+
+- Collect less. Every new personal-data field needs a purpose, a retention period and a deletion path.
+- No new third-party hosts, scripts, fonts, analytics or embeds without asking. Self-host fonts. Each host receives visitor IPs and must be in the policy.
+- Only strictly necessary cookies by default. Honour `Sec-GPC: 1` (`examples/worker/src/gpc.ts`).
+- No personal data in logs, URLs or error messages. Use a redaction helper like `examples/worker/src/observability.ts`.
+- Exports contain only the caller's data; deletion covers the new data (or crypto-shreds it, `examples/worker/src/crypto-shred.ts`).
+- When cookies, storage or hosts change, run `examples/privacy-audit` against the page and update the policy from its output.
+- Do not publish security tuning (rate limit numbers, bot rules) in the policy.
+
+Tests to model on: `finds cookies, storage and third-party hosts`, `drops sensitive fields whole, at any depth, and keeps the rest`, `drops optional cookies and says so when Sec-GPC: 1 is sent`.

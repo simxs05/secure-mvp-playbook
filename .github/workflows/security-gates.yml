@@ -1,0 +1,100 @@
+name: security-gates
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+# Machine-checked security gates (docs/24-security-gates.md).
+# Least privilege: the token can only read. Actions pinned to full commit SHAs (tags can be moved).
+permissions:
+  contents: read
+jobs:
+  invariants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Tests for the gate scripts
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs
+      - name: Every invariant points at a test that exists
+        run: node scripts/check-invariants.mjs
+
+  diff-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the guard needs the merge base with the target branch
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Scan the lines this pull request adds
+        env:
+          BASE_REF: ${{ github.base_ref }} # passed through env, never interpolated into the script
+        run: node scripts/security-diff-guard.mjs --base "origin/$BASE_REF"
+
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Test steps may fail; the evidence step still runs and turns failures into a failed job.
+      - name: Worker tests (JSON results)
+        id: worker
+        continue-on-error: true
+        working-directory: examples/worker
+        run: |
+          npm ci
+          npx vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/worker.json"
+      - name: Vercel tests (JSON results)
+        id: vercel
+        continue-on-error: true
+        working-directory: examples/vercel
+        run: |
+          npm ci
+          npx vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vercel.json"
+      - name: Privacy audit tests (TAP results)
+        id: privacy
+        continue-on-error: true
+        working-directory: examples/privacy-audit
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/privacy-audit.tap" \
+            test/audit.test.mjs test/inventory.test.mjs
+      - name: Build security evidence
+        run: >-
+          node scripts/security-evidence.mjs
+          --vitest "worker=$RUNNER_TEMP/worker.json"
+          --vitest "vercel=$RUNNER_TEMP/vercel.json"
+          --tap "privacy-audit=$RUNNER_TEMP/privacy-audit.tap"
+          --require worker,vercel,privacy-audit
+          --out security-evidence.json --md security-evidence.md
+          --fail-on-fail
+      - name: Summary
+        if: always()
+        run: if [ -f security-evidence.md ]; then cat security-evidence.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-evidence
+          path: |
+            security-evidence.json
+            security-evidence.md
+          if-no-files-found: warn
+          retention-days: 30

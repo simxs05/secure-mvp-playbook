@@ -1,0 +1,11 @@
+diff --git a/examples/vercel/lib/security-headers.ts b/examples/vercel/lib/security-headers.ts
+--- a/examples/vercel/lib/security-headers.ts
++++ b/examples/vercel/lib/security-headers.ts
+@@ -10,0 +10,2 @@
++    "style-src 'self' 'unsafe-inline'",
++    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+diff --git a/public/_headers b/public/_headers
+--- a/public/_headers
++++ b/public/_headers
+@@ -10,0 +10,1 @@
++  Content-Security-Policy: script-src 'self' 'nonce-abc'; style-src 'self' 'unsafe-inline'

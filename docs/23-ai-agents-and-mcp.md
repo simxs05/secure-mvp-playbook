@@ -108,6 +108,20 @@ The same threats apply when the agent is writing your code:
 - **Watch dependency suggestions.** Models invent package names; attackers register them. Check that a suggested package exists, is the one you mean and is maintained before installing. Dependency review in CI ([`dependency-review.yml`](../.github/workflows/dependency-review.yml)) blocks known-vulnerable additions.
 - **Review the diff, not the summary.** The agent's description of what it changed is model output.
 
+## In this repo
+
+Everything here is built to make a coding agent follow the method above, not just read about it:
+
+- [`AGENTS.md`](../AGENTS.md): the rules every agent reads, with the mandatory method for code changes in section 5. [`CLAUDE.md`](../CLAUDE.md) imports it for Claude Code.
+- [`docs/ai-workflow.md`](ai-workflow.md): the full loop (feature request, threat model, threat tests first, implement, gates, self review, report) with a worked team-invites example, the exact prompts, and a Claude Code hooks setup.
+- [`.claude/skills/`](../.claude/skills): ten skills: `secure-scaffold`, `threat-model`, `feature-to-threat-tests`, `tenant-isolation-audit`, `ai-feature-security`, `privacy-review`, `security-diff-review`, `dependency-upgrade`, `pre-release-gate`, `incident-response`.
+- [`.claude/settings.example.json`](../.claude/settings.example.json) and [`.claude/hooks/`](../.claude/hooks): opt-in hooks that block edits to the gates and run the security gates before a commit and before the agent stops.
+- [`.cursor/rules/`](../.cursor/rules): `security.mdc` always on; `database`, `api-webhooks`, `ai-features` and `privacy` attached by file glob.
+- [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) and [`.github/instructions/`](../.github/instructions): the same rules for GitHub Copilot, path-specific by `applyTo` glob.
+- [`prompts/`](../prompts/README.md): copy-paste prompts for ChatGPT or Claude.ai without a coding agent (new project, add a feature, audit an existing app, pre-launch).
+- `docs/feature-threats/README.md`: threats and tests per feature (invites, password reset, uploads, payments, API keys, admin panel, AI chat, export and deletion).
+- `security/invariants.json`, `scripts/security-diff-guard.mjs`, `scripts/check-invariants.mjs` and `docs/24-security-gates.md`: machine-checked invariants and the diff guard the hooks and CI run.
+
 ## Checklist
 - [ ] Every MCP server reviewed: full tool descriptions and schemas read, source trusted, version pinned
 - [ ] Approved tool definitions pinned by hash; changed definitions disabled until re-reviewed
@@ -129,4 +143,4 @@ OWASP MCP Security Cheat Sheet (cheatsheetseries.owasp.org) · OWASP Top 10 for 
 
 ---
 
-[← Advanced techniques](22-advanced-techniques.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← Advanced techniques](22-advanced-techniques.md) · [Contents](../README.md#contents) · [Security gates →](24-security-gates.md)

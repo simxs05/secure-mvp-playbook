@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-142%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-214%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -31,14 +31,14 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[23 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[24 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control and CSP reports. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 87 tests in the real Workers runtime with D1 |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 118 tests in the real Workers runtime with D1 |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 30 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
-| 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality |
+| 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json) |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard, client-bundle secret scan. 17 tests |
-| 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
+| 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), [security gates](docs/24-security-gates.md) (invariants, diff guard, evidence report), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
 | 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist |
 
 ## How this is verified
@@ -47,14 +47,15 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 94 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 118 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 30 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges |
 | `test / vercel` | 17 tests, then the client-bundle secret scan |
-| `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser |
+| `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser; fails on a host missing from the data inventory (3 tests) |
+| `security-gates` | [Security gates](docs/24-security-gates.md): 29 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (44 tests for the gates themselves) |
 | `dast / zap-baseline` | Starts the Worker locally and runs the OWASP ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
 | `codeql`, `secrets` (gitleaks, full history), `dependency-review`, `scorecard` | Static analysis, leaked secrets, vulnerable dependencies, supply-chain posture |
 
-**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (78 tested, 66 documented, the rest marked not covered or out of scope with a reason).
+**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (86 tested, 61 documented, the rest marked not covered or out of scope with a reason).
 
 This is a playbook with tested examples, not an audited product. An app built from it still needs its own review.
 
@@ -114,19 +115,46 @@ flowchart LR
 | 21 | [Advanced Supabase, Vercel and Cloudflare: JWT claims hook, MFA in RLS, BotID, Access, edge rate limits, OIDC](docs/21-advanced-platforms.md) |
 | 22 | [Advanced techniques: crypto-shredding, tamper-evident audit logs, honeytokens, Global Privacy Control, CSP reports, DBSC, passkeys](docs/22-advanced-techniques.md) |
 | 23 | [AI agents and MCP: tool poisoning, rug pulls, injection, exfiltration, token passthrough, your own coding workflow](docs/23-ai-agents-and-mcp.md) |
+| 24 | [Security gates: machine-checked invariants, a diff guard for dangerous patterns, test evidence, data inventory](docs/24-security-gates.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
+| ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
 | ⊕ | [Operations: secret inventory, rotation and restore runbooks, monthly checklist](docs/operations.md) |
 | ⊕ | [OWASP ASVS 5.0 mapping](docs/asvs-mapping.md) |
+| ⊕ | [Building with an AI coding agent: the full loop, a worked example, prompts and hooks](docs/ai-workflow.md) |
+| ⊕ | [Prompt library for ChatGPT and Claude.ai (no coding agent)](prompts/README.md) |
 
 ## How to use it
 
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
 - **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
-- **Using an AI coding agent?** Point it at [`AGENTS.md`](AGENTS.md): it must verify every version, advisory and law against live sources before applying anything.
+- **Using an AI coding agent?** See [Using this with AI agents](#using-this-with-ai-agents) below.
 
 > **Responsibility.** This is one builder's guide, written at a point in time. It is not legal advice and not a substitute for your own responsibility to secure your product. Verify what you apply against current official sources, and get a lawyer and a security review for anything high-risk.
+
+## Using this with AI agents
+
+The repo is set up so a coding agent follows a security method on every change, not just when you remember to ask: pre-analysis, threat tests that fail first, implementation, gates, self review, and a security report.
+
+**Vibe coder quickstart (3 steps):**
+
+1. **Copy the agent files into your project:** [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills), [`.cursor/rules/`](.cursor/rules) and [`.github/copilot-instructions.md`](.github/copilot-instructions.md) (keep the ones for the tools you use). They point at this playbook's `docs/` and `examples/`, so keep a copy of the playbook next to your code or tell the agent to read it on GitHub.
+2. **Start every feature with this prompt:** *"Read AGENTS.md and follow section 5. Feature: &lt;what, who, on whose data&gt;. Give me the security pre-analysis and the threat-test table first, write the tests and show me they fail, then build it."*
+3. **Don't accept "done" without the Security report** at the end: tests run with counts, gates, remaining risks, what you must confirm, what was not verified.
+
+No coding agent? Paste the prompts from [`prompts/`](prompts/README.md) into ChatGPT or Claude.ai.
+
+**Engineers:** [`docs/ai-workflow.md`](docs/ai-workflow.md) has the full loop with a worked team-invites example, which tool reads which file, and opt-in Claude Code hooks ([`.claude/settings.example.json`](.claude/settings.example.json)) that block edits to the gates and run them before a commit and before the agent stops.
+
+| What | Where |
+|---|---|
+| Rules for every agent | [`AGENTS.md`](AGENTS.md) (Codex and Copilot read it; Claude Code via [`CLAUDE.md`](CLAUDE.md)) |
+| 10 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response |
+| Cursor rules | [`.cursor/rules/`](.cursor/rules) |
+| Copilot instructions | [`.github/copilot-instructions.md`](.github/copilot-instructions.md), [`.github/instructions/`](.github/instructions) |
+| Hooks (opt-in) | [`.claude/settings.example.json`](.claude/settings.example.json), [`.claude/hooks/`](.claude/hooks) |
+| Prompts for chat assistants | [`prompts/`](prompts/README.md) |
 
 ## Sources
 

@@ -1,0 +1,7 @@
+diff --git a/docs/99-example.md b/docs/99-example.md
+--- a/docs/99-example.md
++++ b/docs/99-example.md
+@@ -10,0 +10,3 @@
++Never run `alter table t disable row level security;` and never commit with `--no-verify`.
++React's `dangerouslySetInnerHTML` and `eval(` are flagged. A CSP with script-src 'unsafe-inline' is useless.
++Example: NEXT_PUBLIC_SERVICE_ROLE_KEY is wrong.

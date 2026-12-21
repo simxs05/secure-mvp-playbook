@@ -1,0 +1,12 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -5,2 +5,1 @@
+--- old comment about grants
+--- another
++-- new comment
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -10,0 +10,1 @@
++Plain text.

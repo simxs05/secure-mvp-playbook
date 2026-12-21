@@ -1,0 +1,6 @@
+diff --git a/examples/supabase/supabase/migrations/20270101000000_change.sql b/examples/supabase/supabase/migrations/20270101000000_change.sql
+--- a/examples/supabase/supabase/migrations/20270101000000_change.sql
++++ b/examples/supabase/supabase/migrations/20270101000000_change.sql
+@@ -10,0 +10,2 @@
++-- security-guard: allow grant-to-anon -- public read-only lookup table, no personal data, RLS still on
++grant select on public.country_codes to anon;

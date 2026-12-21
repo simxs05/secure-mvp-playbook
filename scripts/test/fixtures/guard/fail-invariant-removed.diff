@@ -1,0 +1,11 @@
+diff --git a/security/invariants.json b/security/invariants.json
+--- a/security/invariants.json
++++ b/security/invariants.json
+@@ -120,7 +120,0 @@
+-    {
+-      "id": "SEC-011",
+-      "title": "Webhooks verify the signature over the raw body and reject replays",
+-      "evidence": [
+-        { "suite": "worker", "file": "examples/worker/test/security.test.ts", "test": "rejects replays outside the 5-minute window" }
+-      ]
+-    },

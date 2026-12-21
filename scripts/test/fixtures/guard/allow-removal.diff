@@ -1,0 +1,10 @@
+diff --git a/security/invariants.json b/security/invariants.json
+--- a/security/invariants.json
++++ b/security/invariants.json
+@@ -120,1 +120,0 @@
+-      "id": "SEC-011",
+diff --git a/security/invariants.json b/security/invariants.json
+--- a/security/invariants.json
++++ b/security/invariants.json
+@@ -400,0 +399,1 @@
++  "retired": [{ "id": "SEC-011", "reason": "security-guard: allow invariant-removed -- merged into SEC-030" }],
