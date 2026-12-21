@@ -11,7 +11,7 @@
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-Next.js-000?logo=vercel)
-![OWASP aligned](https://img.shields.io/badge/OWASP-aligned-000?logo=owasp)
+![Mapped to ASVS 5.0](https://img.shields.io/badge/mapped%20to-ASVS%205.0-000)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
 ![GDPR](https://img.shields.io/badge/GDPR-by%20design-2f4fd8)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
@@ -53,7 +53,7 @@ Every pull request runs:
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser; fails on a host missing from the data inventory (3 tests) |
 | `security-gates` | [Security gates](docs/24-security-gates.md): 29 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (46 tests for the gates themselves) |
 | `fuzz` | Coverage-guided fuzzing with [Atheris](https://github.com/google/atheris) on the ASVS table generator's Markdown escaping, 60 seconds per run plus 4 unit tests ([`tools/asvs-mapping`](tools/asvs-mapping)). The TypeScript examples are fuzzed with fast-check inside the Worker suite |
-| `dast / zap-baseline` | Starts the Worker locally and runs the OWASP ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
+| `dast / zap-baseline` | Starts the Worker locally and runs the ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
 | `codeql`, `secrets` (gitleaks, full history), `dependency-review`, `scorecard` | Static analysis, leaked secrets, vulnerable dependencies, supply-chain posture |
 
 **[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (86 tested, 61 documented, the rest marked not covered or out of scope with a reason).

@@ -19,6 +19,8 @@ out.append("""# ASVS 5.0 mapping
 
 This page maps the controls in this repo to the [OWASP Application Security Verification Standard 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0_release/5.0) (ASVS), using the exact requirement IDs and levels from the `v5.0.0_release` tag. **Tested** means an automated test in this repo fails if the control breaks, and CI runs that test on every pull request; **Documented** means the control is implemented in an example or explained in a chapter, but no test proves it. This is a playbook with tested examples, not an audited product: a row here says what the examples do, not what your application does.
 
+ASVS is a project of the [OWASP Foundation](https://owasp.org/), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). This page cites its requirement IDs, levels and chapter names; the requirement summaries and everything else here are this repo's own words. No endorsement by OWASP is implied.
+
 ## Coverage summary
 
 ASVS 5.0.0 has 345 requirements: 70 at Level 1 and 183 at Level 2 (Level 3 is not mapped here). Every L1 and L2 requirement is counted once, in exactly one column. Cells read `L1 / L2`.

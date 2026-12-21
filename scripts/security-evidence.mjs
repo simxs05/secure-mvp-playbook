@@ -27,7 +27,7 @@ export const LIMITS = [
   "Suites with no results in this run are unknown, never pass. pgTAP (supabase) runs in test.yml, not in this job, so invariants that cite it are unknown here unless its TAP output is passed in.",
   "TAP results are matched by test title within a suite, not by file, because TAP does not name the file.",
   "The diff guard and this report look for known patterns. They do not replace code review, the threat model or a penetration test.",
-  "Platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secrets) are not covered by any test here.",
+  "Platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secrets) are not covered by this report; tools/platform-check verifies them against the live APIs (docs/25-platform-and-runtime-checks.md).",
 ];
 
 const norm = (p) => p.split(sep).join("/");

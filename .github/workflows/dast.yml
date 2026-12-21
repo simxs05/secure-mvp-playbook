@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-# Dynamic scan of the running example Worker with the OWASP ZAP baseline (passive) scan.
+# Dynamic scan of the running example Worker with the ZAP baseline (passive) scan.
 # Read-only token; the ZAP action is told not to open issues, so it needs no write access.
 permissions:
   contents: read

@@ -9,7 +9,7 @@ Work through the [launch checklist](../checklists/launch-checklist.md). Every bo
 Then three external checks, all free:
 
 1. **Headers:** run your domain through a header scanner (e.g. securityheaders.com) and Mozilla's HTTP Observatory.
-2. **Baseline scan:** run the OWASP ZAP baseline scan against a staging copy.
+2. **Baseline scan:** run the ZAP baseline scan (formerly OWASP ZAP) against a staging copy.
 3. **Email:** confirm SPF, DKIM and DMARC pass on a real message to Gmail and Outlook before you send to anyone.
 
 Also check the settings no test sees: run [`tools/platform-check`](../tools/platform-check/platform-check.mjs) against your Supabase, Vercel and Cloudflare projects and [`tools/runtime-canary`](../tools/runtime-canary/canary.mjs) against the deployed staging URL ([chapter 25](25-platform-and-runtime-checks.md)).
