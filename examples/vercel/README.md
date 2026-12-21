@@ -15,5 +15,5 @@ The security-critical pieces of a Next.js app on Vercel, with the logic pulled i
 
 ```bash
 npm install
-npm test   # 13 tests
+npm test   # 17 tests (incl. scripts/check-client-bundle.mjs)
 ```

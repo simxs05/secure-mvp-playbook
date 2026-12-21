@@ -1,7 +1,7 @@
 -- pgTAP: run with `supabase test db`. Everything happens in one transaction and is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(30);
 
 -- Seed as the owner: two tenants, one user each.
 insert into public.orgs (id, name) values
@@ -57,11 +57,11 @@ select is((select count(*)::int from public.documents), 0, 'empty JWT claims see
 reset role;
 
 select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
-           where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity), 0,
-  'RLS is enabled on every public table');
+           where n.nspname in ('public', 'app') and c.relkind in ('r', 'p') and not c.relrowsecurity), 0,
+  'RLS is enabled on every table in public and app');
 select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
-           where n.nspname = 'public' and c.relkind = 'r' and not c.relforcerowsecurity), 0,
-  'RLS is forced on every public table');
+           where n.nspname in ('public', 'app') and c.relkind in ('r', 'p') and not c.relforcerowsecurity), 0,
+  'RLS is forced on every table in public and app');
 select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relkind = 'v'
              and not coalesce(c.reloptions @> array['security_invoker=true'], false)), 0,
@@ -78,5 +78,86 @@ select ok(not exists (select 1 from public.rate_hits where key like '%00000000-0
   'a user can only consume their own rate-limit quota');
 select ok(not has_function_privilege('authenticated', 'app.purge_rate_hits(interval)', 'execute'), 'only the server can purge rate-limit data');
 
+
+-- ---------- Grants audit: data-driven, so a future table, column, sequence or function is covered too ----------
+-- Each check returns the list of offenders, so a failure names exactly what to fix.
+
+-- anon (and PUBLIC, which every role inherits) gets nothing on any relation.
+select is((
+  select coalesce(array_agg(x order by x), '{}') from (
+    select format('%I.%I:%s', n.nspname, c.relname, a.privilege_type) x
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(c.relacl) a
+    where n.nspname in ('public', 'app') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      and a.grantee = any (array['anon'::regrole::oid, 0::oid])) s),
+  '{}'::text[], 'anon and PUBLIC hold no privileges on any table, view or sequence');
+
+select is((
+  select coalesce(array_agg(x order by x), '{}') from (
+    select format('%I.%I.%I:%s', n.nspname, c.relname, att.attname, a.privilege_type) x
+    from pg_attribute att join pg_class c on c.oid = att.attrelid join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(att.attacl) a
+    where n.nspname in ('public', 'app') and att.attnum > 0 and not att.attisdropped
+      and a.grantee = any (array['anon'::regrole::oid, 0::oid])) s),
+  '{}'::text[], 'anon and PUBLIC hold no column privileges');
+
+-- authenticated gets exactly the allow-list from the migration, nothing more.
+select is((
+  select coalesce(array_agg(x order by x), '{}') from (
+    select format('%I.%I:%s', n.nspname, c.relname, a.privilege_type) x
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(c.relacl) a
+    where n.nspname in ('public', 'app') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      and a.grantee = 'authenticated'::regrole) s
+  where x <> all (array['public.orgs:SELECT', 'public.memberships:SELECT', 'public.documents:SELECT', 'public.v_documents:SELECT'])),
+  '{}'::text[], 'authenticated holds only the intended table privileges');
+
+select is((
+  select coalesce(array_agg(x order by x), '{}') from (
+    select format('%I.%I.%I:%s', n.nspname, c.relname, att.attname, a.privilege_type) x
+    from pg_attribute att join pg_class c on c.oid = att.attrelid join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(att.attacl) a
+    where n.nspname in ('public', 'app') and att.attnum > 0 and not att.attisdropped
+      and a.grantee = 'authenticated'::regrole) s
+  where x <> all (array['public.documents.org_id:INSERT', 'public.documents.title:INSERT',
+                        'public.documents.body:INSERT', 'public.documents.created_by:INSERT'])),
+  '{}'::text[], 'authenticated holds only the intended column privileges');
+
+select ok(not has_schema_privilege('anon', 'app', 'usage'), 'anon cannot even see the app schema');
+
+-- EXECUTE: anon may call nothing (empty allow-list); authenticated only the three helpers policies need.
+select is((
+  select coalesce(array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text), '{}')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'app') and has_function_privilege('anon', p.oid, 'execute')),
+  '{}'::text[], 'anon can execute no function in public or app');
+
+select is((
+  select coalesce(array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text), '{}')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'app') and has_function_privilege('authenticated', p.oid, 'execute')
+    and p.oid <> all (array['app.uid()'::regprocedure::oid, 'app.is_member(uuid)'::regprocedure::oid,
+                            'app.hit_rate_limit(text,int,int)'::regprocedure::oid])),
+  '{}'::text[], 'authenticated can execute only the allow-listed functions');
+
+-- A pinned search_path must also be a safe one: never a schema a caller can create objects in.
+select is((
+  select coalesce(array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text), '{}')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'app') and p.prosecdef
+    and exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg
+                where cfg like 'search_path=%' and (cfg like '%public%' or cfg like '%$user%' or cfg like '%pg_temp%'))),
+  '{}'::text[], 'no SECURITY DEFINER function puts public, $user or pg_temp on its search_path');
+
+-- Objects created by later migrations start with no browser access: default privileges grant nothing.
+select is((
+  select coalesce(array_agg(x order by x), '{}') from (
+    select distinct format('%s:%s:%s', coalesce(n.nspname, '(all schemas)'), d.defaclobjtype, a.grantee::regrole) x
+    from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace
+    cross join lateral aclexplode(d.defaclacl) a
+    where d.defaclrole = (select relowner from pg_class where oid = 'public.documents'::regclass)
+      and (n.nspname is null or n.nspname in ('public', 'app'))
+      and a.grantee in ('anon'::regrole, 'authenticated'::regrole)) s),
+  '{}'::text[], 'default privileges give anon and authenticated nothing on future objects');
 select * from finish();
 rollback;

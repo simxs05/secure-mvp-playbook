@@ -20,3 +20,12 @@
 ## 4. Recover and learn
 - [ ] Restore from a known-good backup if needed; verify integrity.
 - [ ] Write a short post-mortem: cause, fix, the one change that prevents it next time.
+
+## Alerts from the example Worker and the first action
+| Alert | First action |
+|---|---|
+| `canary_key` | Treat as a breach: find where the decoy key was planted, rotate every secret stored there, start step 1. |
+| `honeypot` | Usually a scanner. Check the audit log for the same keyed IP hash on real routes. |
+| `audit_chain_broken` | Snapshot the database, compare with the last anchored hash, find who had database access. |
+| `error_spike` | Check the last deploy; roll back if it lines up. |
+| `cost_cap` | Look for abuse of the paid feature; raise the cap only if the traffic is real. |

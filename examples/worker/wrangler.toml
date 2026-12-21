@@ -4,12 +4,17 @@ compatibility_date = "2024-12-01"
 
 # Local development defaults: mock mode, nothing is sent anywhere.
 # Production: set MODE = "live", remove ALLOW_MOCK, and add secrets with `wrangler secret put`
-# (TURNSTILE_SECRET, EMAIL_SEND_KEY, WEBHOOK_SECRET, DATA_KEK, IP_HASH_KEY, CANARY_API_KEY). Never put secrets in this file, not even fake ones:
+# (TURNSTILE_SECRET, EMAIL_SEND_KEY, WEBHOOK_SECRET, DATA_KEK, IP_HASH_KEY, CANARY_API_KEY, and optionally
+# ALERT_WEBHOOK_URL and ALERT_WEBHOOK_SECRET for alerts). Never put secrets in this file, not even fake ones:
 # local dev reads them from .dev.vars (git-ignored); tests generate a random one per run.
 [vars]
 MODE = "mock"
 ALLOW_MOCK = "true"
 APP_ORIGIN = "http://localhost:8787"
+
+# Scheduled checks (src/observability.ts): verify the audit hash chain, alert if it is broken.
+[triggers]
+crons = ["*/30 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

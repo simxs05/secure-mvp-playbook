@@ -77,4 +77,11 @@ describe("webhook signature", () => {
   it("rejects missing headers", async () => {
     expect(await verifyWebhook(body, new Headers(), secret, now)).toBe(false);
   });
+  it("accepts the previous secret while a rotation is in progress, and only then", async () => {
+    const next = "whsec_" + btoa(String.fromCharCode(...new Uint8Array(24).fill(9)));
+    const sig = await sign("msg_1", now, body); // signed by a sender that still uses the old secret
+    expect(await verifyWebhook(body, headers(sig), [next, secret], now)).toBe(true);
+    expect(await verifyWebhook(body, headers(sig), [next, undefined], now)).toBe(false);
+    expect(await verifyWebhook(body, headers(sig), [], now)).toBe(false); // nothing configured: fail closed
+  });
 });

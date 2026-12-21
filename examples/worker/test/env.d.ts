@@ -9,5 +9,10 @@ declare namespace Cloudflare {
     DATA_KEK?: string;
     CANARY_API_KEY?: string;
     IP_HASH_KEY?: string;
+    WEBHOOK_SECRET_PREVIOUS?: string;
+    DATA_KEK_PREVIOUS?: string;
+    ALERT_WEBHOOK_URL?: string;
+    ALERT_WEBHOOK_SECRET?: string;
+    ERROR_SPIKE_THRESHOLD?: string;
   }
 }

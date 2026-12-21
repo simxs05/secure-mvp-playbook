@@ -111,10 +111,10 @@ Tests: *drops optional cookies and says so when Sec-GPC: 1 is sent*, *changes no
 
 **What goes wrong.** An enforced Content-Security-Policy ([chapter 05](05-csrf-and-headers.md)) blocks an injected script, and nobody knows an attack was tried. Or a deploy adds a script the policy blocks, and the only signal is a broken page for users.
 
-**The fix.** Ask browsers to report violations to an endpoint you own. Send both mechanisms: `report-to` with the `Reporting-Endpoints` header for current browsers, and the older `report-uri` for the rest.
+**The fix.** Ask browsers to report violations to an endpoint you own. Use `report-to` with the `Reporting-Endpoints` header. The older `report-uri` is deprecated; adding it widens coverage to browsers without the Reporting API, at the cost of a deprecated directive (scanners such as ZAP flag it). The example ships `report-to` only; the endpoint still accepts the old `application/csp-report` format.
 
 ```
-Content-Security-Policy: default-src 'none'; ...; report-uri /csp-report; report-to csp-endpoint
+Content-Security-Policy: default-src 'none'; ...; report-to csp-endpoint
 Reporting-Endpoints: csp-endpoint="https://app.example.com/csp-report"
 ```
 

@@ -1,0 +1,266 @@
+import { env, SELF } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appendAudit } from "../src/audit-log";
+import { reserveBudgetOrAlert } from "../src/cost-cap";
+import {
+  ALERT_COOLDOWN_MS,
+  alert,
+  healthCheck,
+  isSensitiveKey,
+  log,
+  recordServerError,
+  redact,
+  redactString,
+  runScheduledChecks,
+} from "../src/observability";
+import { verifyWebhook } from "../src/webhook-verify";
+
+const ORIGIN = "http://localhost:8787";
+const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
+const T = 1_800_000_000_000; // a fixed clock, aligned to a minute
+const b64url = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// Built at runtime so no token-shaped string is ever committed.
+const fakeJwt = () => [b64url('{"alg":"HS256","typ":"JWT"}'), b64url('{"role":"service_role","iss":"example"}'), b64url("not-a-real-signature")].join(".");
+const alertSecret = () => "whsec_" + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))));
+const HOOK = "https://hooks.example.com/services/test";
+
+beforeEach(async () => {
+  for (const t of ["alert_state", "error_counts", "audit_log", "spend", "rate_limits"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("log redaction", () => {
+  it("scrubs emails, IPs, bearer tokens, JWTs and known key formats from strings", () => {
+    const jwt = fakeJwt();
+    const live = "sk_live_" + "x".repeat(24);
+    const out = redactString(`jane.doe@example.com from 203.0.113.7 and 2001:db8::1 sent Bearer abc.def ${jwt} ${live}`);
+    for (const raw of ["jane.doe@example.com", "203.0.113.7", "2001:db8::1", "abc.def", jwt, live]) expect(out).not.toContain(raw);
+    expect(out).toBe("[email] from [ip] and [ip] sent Bearer [redacted] [jwt] [secret]");
+  });
+
+  it("keeps ordinary text, paths, clock times and timestamps", () => {
+    const text = "POST /api/admin/magic-link at 12:30:45 (2026-12-21T23:00:07.000Z) took 35 ms, status 500";
+    expect(redactString(text)).toBe(text);
+  });
+
+  it("drops the value of tokens in query strings and cookies but keeps the names", () => {
+    expect(redactString("/api/confirm?token=abcdefghij&utm=x")).toBe("/api/confirm?token=[redacted]&utm=x");
+    expect(redactString("__Host-sid=Zm9vYmFy; theme=dark")).toBe("__Host-sid=[redacted]; theme=dark");
+  });
+
+  it("replaces long hex and long random-looking runs", () => {
+    expect(redactString("hash " + "ab12".repeat(16))).toBe("hash [hex]");
+    expect(redactString("opaque " + "Xy7".repeat(15))).toBe("opaque [b64]");
+  });
+
+  it("drops sensitive fields whole, at any depth, and keeps the rest", () => {
+    expect(
+      redact({
+        password: "hunter2",
+        apiKey: "k",
+        headers: { cookie: "__Host-sid=xyz", "x-api-key": "k", accept: "application/json" },
+        session_id: "s",
+        nested: [{ secret: "s", note: "write to a@b.co" }],
+        user: { email: "a@b.co", plan: "free" },
+        kind: "honeypot",
+        count: 3,
+        ok: true,
+      }),
+    ).toEqual({
+      password: "[redacted]",
+      apiKey: "[redacted]",
+      headers: { cookie: "[redacted]", "x-api-key": "[redacted]", accept: "application/json" },
+      session_id: "[redacted]",
+      nested: [{ secret: "[redacted]", note: "write to [email]" }],
+      user: { email: "[redacted]", plan: "free" },
+      kind: "honeypot",
+      count: 3,
+      ok: true,
+    });
+    expect(isSensitiveKey("monkey")).toBe(false);
+    expect(isSensitiveKey("CF-Connecting-IP")).toBe(true);
+  });
+
+  it("reduces errors to name and scrubbed message", () => {
+    expect(redact(new Error("send failed for a@b.co"))).toEqual({ name: "Error", message: "send failed for [email]" });
+  });
+
+  it("writes one JSON line per event, redacted, at the right level", () => {
+    const info = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    log("signup", { email: "x@y.com", path: "/api/subscribe", ms: 12 });
+    const line = JSON.parse(info.mock.calls[0][0] as string);
+    expect(line).toMatchObject({ level: "info", event: "signup", email: "[redacted]", path: "/api/subscribe", ms: 12 });
+    expect(typeof line.ts).toBe("string");
+    log("boom", { error: new Error("at 10.0.0.1") }, "error");
+    expect(error.mock.calls[0][0]).not.toContain("10.0.0.1");
+    // Log injection: a newline in a field can't start a fake second entry.
+    expect(log("x", { note: "a\n{\"event\":\"forged\"}" })).not.toContain("\n");
+  });
+});
+
+describe("alerts", () => {
+  const withHook = (extra: Record<string, string | undefined> = {}) => ({ ...env, ALERT_WEBHOOK_URL: HOOK, ...extra });
+  const okFetch = () => vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
+  const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  it("sends one signed, Slack-compatible message without raw personal data", async () => {
+    quiet();
+    const fetchSpy = okFetch();
+    const secret = alertSecret();
+    const result = await alert(
+      withHook({ ALERT_WEBHOOK_SECRET: secret }),
+      "canary_key",
+      { path: "/api/admin/export", email: "victim@example.com", note: "from 198.51.100.4 with Bearer abcdef123" },
+      { now: T },
+    );
+    expect(result).toBe("sent");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(HOOK);
+    expect(init.redirect).toBe("manual");
+    const body = init.body as string;
+    expect(Object.keys(JSON.parse(body))).toEqual(["text"]);
+    expect(body).toContain("[canary_key]");
+    for (const raw of ["victim@example.com", "198.51.100.4", "abcdef123"]) expect(body).not.toContain(raw);
+    // The receiver can verify it with the same code that verifies incoming webhooks.
+    expect(await verifyWebhook(body, new Headers(init.headers), secret, Math.floor(T / 1000))).toBe(true);
+  });
+
+  it("respects the per-kind cooldown and reports what it held back", async () => {
+    quiet();
+    const fetchSpy = okFetch();
+    expect(await alert(withHook(), "honeypot", { path: "/.env" }, { now: T })).toBe("sent");
+    expect(await alert(withHook(), "honeypot", { path: "/.env" }, { now: T + 60_000 })).toBe("cooldown");
+    expect(await alert(withHook(), "cost_cap", { label: "ai" }, { now: T + 60_000 })).toBe("sent"); // other kinds are independent
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(await alert(withHook(), "honeypot", { path: "/.env" }, { now: T + ALERT_COOLDOWN_MS + 1 })).toBe("sent");
+    expect((fetchSpy.mock.calls[2][1] as RequestInit).body).toContain("+1 more during the cooldown");
+  });
+
+  it("sends exactly one alert when a flood arrives at once", async () => {
+    quiet();
+    const fetchSpy = okFetch();
+    const results = await Promise.all(Array.from({ length: 10 }, () => alert(withHook(), "error_spike", {}, { now: T })));
+    expect(results.filter((r) => r === "sent").length).toBe(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs only when no webhook is configured", async () => {
+    const warn = quiet();
+    const fetchSpy = okFetch();
+    expect(await alert({ ...env, ALERT_WEBHOOK_URL: undefined }, "honeypot", { path: "/wp-admin" }, { now: T })).toBe("no_webhook");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({ event: "alert", kind: "honeypot" });
+  });
+
+  it("refuses a non-https URL and never throws when delivery fails", async () => {
+    quiet();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
+    expect(await alert(withHook({ ALERT_WEBHOOK_URL: "http://hooks.example.com/x" }), "honeypot", {}, { now: T })).toBe("failed");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await alert(withHook(), "cost_cap", {}, { now: T })).toBe("failed");
+  });
+});
+
+describe("alert wiring", () => {
+  const kinds = async () =>
+    ((await env.DB.prepare("SELECT kind FROM alert_state ORDER BY kind").all<{ kind: string }>()).results ?? []).map((r) => r.kind);
+
+  it("a decoy path and the canary key each raise their own alert", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await call("/.env", { headers: { "CF-Connecting-IP": "203.0.113.9" } })).status).toBe(404);
+    expect((await call("/api/admin/export", { method: "POST", headers: { Authorization: `Bearer ${env.CANARY_API_KEY}` } })).status).toBe(404);
+    expect(await kinds()).toEqual(["canary_key", "honeypot"]);
+  });
+
+  it("a refusal at the cost cap raises one alert, then counts the rest", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await reserveBudgetOrAlert(env, 1, 0.9, "ai", "2026-02-01")).toBe(true);
+    expect(await reserveBudgetOrAlert(env, 1, 0.2, "ai", "2026-02-01")).toBe(false);
+    expect(await reserveBudgetOrAlert(env, 1, 0.2, "ai", "2026-02-01")).toBe(false);
+    expect(await env.DB.prepare("SELECT kind, suppressed FROM alert_state").all()).toMatchObject({ results: [{ kind: "cost_cap", suppressed: 1 }] });
+  });
+
+  it("raises error_spike once the rolling five-minute 5xx count reaches the threshold", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const e = { ...env, ERROR_SPIKE_THRESHOLD: "5" };
+    for (let i = 0; i < 4; i++) expect((await recordServerError(e, T + i * 30_000)).raised).toBe(false);
+    expect(await recordServerError(e, T + 4 * 30_000)).toEqual({ count: 5, raised: true });
+    expect(await kinds()).toEqual(["error_spike"]);
+  });
+
+  it("forgets errors older than five minutes", async () => {
+    const e = { ...env, ERROR_SPIKE_THRESHOLD: "5" };
+    for (let i = 0; i < 4; i++) await recordServerError(e, T);
+    expect(await recordServerError(e, T + 5 * 60_000)).toEqual({ count: 1, raised: false });
+  });
+
+  it("turns a thrown error into a generic 500, counts it, and logs it without personal data", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await env.DB.prepare("ALTER TABLE subscribers RENAME TO subscribers_away").run();
+    try {
+      const res = await call("/api/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.44" },
+        body: JSON.stringify({ email: "person@example.com", turnstile: "mock-pass" }),
+      });
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "internal" });
+    } finally {
+      await env.DB.prepare("ALTER TABLE subscribers_away RENAME TO subscribers").run();
+    }
+    expect(await env.DB.prepare("SELECT SUM(count) AS n FROM error_counts").first("n")).toBe(1);
+    const line = error.mock.calls.map((c) => String(c[0])).find((l) => l.includes("request.error"));
+    expect(line).toBeDefined();
+    expect(line).toContain('"path":"/api/subscribe"');
+    expect(line).not.toContain("person@example.com");
+    expect(line).not.toContain("192.0.2.44");
+  });
+
+  it("logs failed sign-ins and denied admin requests without the token or session", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const token = "z".repeat(43);
+    await call("/api/admin/verify", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `token=${token}` });
+    await call("/api/admin/export", { method: "POST", headers: { Cookie: `__Host-sid=${"y".repeat(43)}` } });
+    const lines = warn.mock.calls.map((c) => JSON.parse(String(c[0])));
+    expect(lines).toEqual([
+      expect.objectContaining({ event: "auth.failed", reason: "invalid_or_used_link" }),
+      expect.objectContaining({ event: "authz.denied", path: "/api/admin/export", status: 401 }),
+    ]);
+    expect(JSON.stringify(lines)).not.toContain(token);
+    expect(JSON.stringify(lines)).not.toContain("y".repeat(43));
+  });
+
+  it("the scheduled check alerts when the audit chain is broken", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const action of ["login", "export"]) await appendAudit(env, { actor: "adm_1", action });
+    expect(await runScheduledChecks(env)).toEqual({ auditChain: "ok" });
+    expect(await kinds()).toEqual([]);
+    await env.DB.prepare("UPDATE audit_log SET actor = 'someone_else' WHERE id = (SELECT MIN(id) FROM audit_log)").run();
+    expect(await runScheduledChecks(env)).toEqual({ auditChain: "broken" });
+    expect(await kinds()).toEqual(["audit_chain_broken"]);
+  });
+});
+
+describe("health check", () => {
+  it("GET /healthz answers {ok, db} and nothing else", async () => {
+    const res = await call("/healthz");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, db: "ok" });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("reports a database failure as 503 without any detail", async () => {
+    const broken = {
+      prepare: () => {
+        throw new Error("D1_ERROR: internals at 10.0.0.1");
+      },
+    } as unknown as D1Database;
+    const health = await healthCheck(broken);
+    expect(health).toEqual({ status: 503, body: { ok: false, db: "error" } });
+    expect(JSON.stringify(health)).not.toContain("internals");
+  });
+});
