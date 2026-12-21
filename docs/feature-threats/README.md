@@ -1,6 +1,6 @@
 # Feature threats: the features everyone builds
 
-Every SaaS ends up with the same eight features: team invites, password reset, file uploads, payments, API keys, an admin panel, an AI chat and a data export or delete button. Each one is a small, well-known attack surface, and each one has been the way in for a real breach.
+Every SaaS ends up with the same eight features: team invites, password reset, file uploads, payments, API keys, an admin panel, an AI chat and a data export or delete button. Each one is a small, well-known attack surface, and each one has public incidents or advisories behind it.
 
 The [threat model](../threat-model.md) and the [app-type profiles](../threat-models/README.md) start from the kind of product. These pages start from the feature you are about to build this week.
 
