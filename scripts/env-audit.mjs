@@ -227,6 +227,17 @@ export function main(argv, { log = console.log, error = console.error } = {}) {
   return findings.length ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** True when this file is the script Node was started with. Compares real paths on both sides: Node resolves
+ * symlinks for import.meta.url but not for argv[1], so a plain comparison is false through a symlinked folder
+ * and the script would silently do nothing and exit 0 (fail-open). */
+function isMainModule() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   process.exitCode = main(process.argv.slice(2));
 }

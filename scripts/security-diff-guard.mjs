@@ -6,7 +6,7 @@
  *
  *   node scripts/security-diff-guard.mjs                     # diff origin/main...HEAD
  *   node scripts/security-diff-guard.mjs --base main         # another base ref
- *   node scripts/security-diff-guard.mjs --worktree          # also include uncommitted changes to tracked files
+ *   node scripts/security-diff-guard.mjs --worktree          # also include uncommitted changes and new untracked (not ignored) files
  *   git diff main | node scripts/security-diff-guard.mjs --diff-file -
  *   node scripts/security-diff-guard.mjs --list-rules
  *   node scripts/security-diff-guard.mjs --no-semantic          # skip the whole-file layer (scripts/security-semantic.mjs)
@@ -18,8 +18,7 @@
  * Exit code: 0 clean, 1 violations found, 2 usage or git error. No dependencies.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -575,7 +574,28 @@ export function diffFromGit(base, { worktree = false } = {}) {
   const mergeBase = git(["merge-base", base, "HEAD"]).trim();
   const args = ["diff", "--no-color", "--no-ext-diff", "--unified=0", "--find-renames", mergeBase];
   if (!worktree) args.push("HEAD");
-  return git(args);
+  let text = git(args);
+  // The working tree also means new files that are not ignored: `git add -A && git commit` in one command
+  // commits them, and a hook running before that command must see them too.
+  if (worktree) {
+    const top = git(["rev-parse", "--show-toplevel"]).trim();
+    const untracked = git(["-C", top, "ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
+    for (const file of untracked) text += diffNewFile(file, top);
+  }
+  return text;
+}
+
+/** A unified diff that adds one untracked file (git diff --no-index exits 1 when the files differ). */
+function diffNewFile(file, cwd) {
+  try {
+    execFileSync("git", ["-C", cwd, "diff", "--no-color", "--no-ext-diff", "--unified=0", "--no-index", "--", "/dev/null", file], {
+      encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
+    });
+    return "";
+  } catch (e) {
+    if (e.status === 1 && typeof e.stdout === "string") return e.stdout;
+    throw e;
+  }
 }
 
 function format({ violations, allowed, files }, label) {
@@ -665,4 +685,15 @@ export function main(argv = process.argv.slice(2)) {
   return result.violations.length ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
+/** True when this file is the script Node was started with. Compares real paths on both sides: Node resolves
+ * symlinks for import.meta.url but not for argv[1], so a plain comparison is false through a symlinked folder
+ * and the script would silently do nothing and exit 0 (fail-open). */
+function isMainModule() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) process.exitCode = main();

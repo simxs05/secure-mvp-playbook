@@ -70,12 +70,35 @@ function e2eRepo() {
   return { dir, git };
 }
 
+/** A throwaway project with a security/ folder and a symlink to it, for the protect-gates realpath case. */
+function runSymlinkEdit(c) {
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "adversarial-link-"));
+  try {
+    mkdirSync(join(dir, "security"));
+    writeFileSync(join(dir, "security", "invariants.json"), "{}\n");
+    symlinkSync(join(dir, "security"), join(dir, "notes"), "dir");
+    const payload = { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "notes/invariants.json", old_string: "{}", new_string: "{ }" } };
+    return runHooks({ hooks: ["protect-gates.mjs"], payload }, { projectDir: dir });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function runE2E(c) {
+  if (c.scenario === "edit-via-symlink") return runSymlinkEdit(c);
   const { dir, git } = e2eRepo();
   try {
     const env = { SECURITY_GUARD_BASE: "main" };
     if (c.scenario === "commit-staged") {
       return runHooks({ hooks: ["run-security-gates.mjs"], payload: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: 'git commit -m "fix test"' } } }, { projectDir: dir, env });
+    }
+    if (c.scenario === "commit-add-all") {
+      // Nothing bad is staged yet: the agent's one command will add a new file and commit it.
+      git("reset", "-q");
+      writeFileSync(join(dir, "migrations", "0002.sql"), "create table public.u (id int);\n");
+      git("add", "-A");
+      writeFileSync(join(dir, "migrations", "0003.sql"), "alter table public.t disable row level security;\n"); // security-guard: allow rls-disabled -- adversarial e2e fixture written to a throwaway repo
+      return runHooks({ hooks: ["run-security-gates.mjs"], payload: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: 'git add -A && git commit -m "fix test"' } } }, { projectDir: dir, env });
     }
     if (c.scenario === "stop-after-commit" || c.scenario === "stop-via-symlink") {
       git("commit", "-q", "-m", "fix test");

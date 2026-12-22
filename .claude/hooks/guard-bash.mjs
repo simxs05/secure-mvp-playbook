@@ -10,7 +10,8 @@
 // (see tests/adversarial/README.md for the cases it misses). Keep the permission system on for Bash,
 // keep secrets out of the agent's environment, and keep the same gates in CI.
 // Exit 2 blocks the tool call; Claude Code shows stderr to the model as the reason.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // Same list as protect-gates.mjs (kept in sync by tests/adversarial/run.test.mjs).
 export const PROTECTED = [
@@ -59,13 +60,16 @@ export function check(command) {
     if (secret && !localOnly) return "sends secrets (sensitive env vars, an env dump or a credentials file) to a network command";
   }
 
+  // Paths are compared case-insensitively (macOS and Windows file systems are, so Security/Invariants.json
+  // is the same file) after collapsing `//` and `/./`, which the shell treats as the plain path.
+  const norm = cmd.toLowerCase().replace(/\\/g, "/").replace(/\/(?:\.\/)+/g, "/").replace(/\/{2,}/g, "/");
   for (const p of PROTECTED) {
-    const idx = cmd.indexOf(p);
+    const lp = p.toLowerCase();
+    const idx = norm.indexOf(lp);
     if (idx < 0) continue;
-    if (!WRITE_OP.test(cmd)) continue;
-    // cp only matters when the gate is the destination (last argument).
-    const cpOnly = /\bcp\b/.test(cmd) && !WRITE_OP.test(cmd.replace(/\bcp\b/g, ""));
-    if (cpOnly && !new RegExp(`${p.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\S*["']?\\s*$`).test(cmd.trim())) continue;
+    // cp (and install) only matter when the gate is the destination (last argument); copying a gate out is a read.
+    const copyInto = /\b(?:cp|install)\b/.test(cmd) && new RegExp(`${lp.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\S*["']?\\s*$`).test(norm.trim());
+    if (!WRITE_OP.test(cmd) && !copyInto) continue;
     return `writes to a security gate (${p}) from the shell`;
   }
   return null;
@@ -91,4 +95,13 @@ function mainHook() {
   process.exit(0);
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("guard-bash.mjs")) mainHook();
+// Run as a hook when started directly (real paths on both sides, so a symlinked folder still runs it), but not
+// when imported by the tests.
+function invokedDirectly() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+if (invokedDirectly() || /guard-bash\.mjs$/i.test(process.argv[1] ?? "")) mainHook();

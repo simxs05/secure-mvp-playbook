@@ -4,7 +4,9 @@
 //  - on PreToolUse, the commit is blocked and Claude sees the gate output as the reason;
 //  - on Stop, Claude is told to keep working and fix it.
 // Assumes each gate exits non-zero on a blocking finding.
-import { existsSync, readFileSync } from "node:fs";
+// The diff guard runs with --worktree: on PreToolUse the commit being made is still only staged (or, with
+// `git add -A && git commit`, not even staged yet), and at Stop uncommitted work counts too.
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -18,16 +20,25 @@ try {
 // Avoid loops: if Claude is already continuing because of a Stop hook, let it stop.
 if (input.hook_event_name === "Stop" && input.stop_hook_active === true) process.exit(0);
 
-const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-const gates = ["scripts/security-diff-guard.mjs", "scripts/check-invariants.mjs"].filter((g) => existsSync(join(root, g)));
+let root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
+try {
+  root = realpathSync(root); // a symlinked project folder must not change what the gates see
+} catch {
+  /* missing folder: existsSync below finds no gates */
+}
+const GATES = [
+  ["scripts/security-diff-guard.mjs", "--worktree"],
+  ["scripts/check-invariants.mjs"],
+];
+const gates = GATES.filter(([g]) => existsSync(join(root, g)));
 if (gates.length === 0) process.exit(0);
 
 const failures = [];
-for (const gate of gates) {
-  const r = spawnSync(process.execPath, [join(root, gate)], { cwd: root, encoding: "utf8", timeout: 100_000 });
+for (const [gate, ...args] of gates) {
+  const r = spawnSync(process.execPath, [join(root, gate), ...args], { cwd: root, encoding: "utf8", timeout: 100_000 });
   if (r.status !== 0) {
     const out = `${r.stdout || ""}${r.stderr || ""}`.trim().split("\n").slice(-40).join("\n");
-    failures.push(`$ node ${gate}  (exit ${r.status ?? "timeout"})\n${out}`);
+    failures.push(`$ node ${[gate, ...args].join(" ")}  (exit ${r.status ?? "timeout"})\n${out}`);
   }
 }
 
