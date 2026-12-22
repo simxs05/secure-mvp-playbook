@@ -8,6 +8,13 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ### Added
 
+- Chapter 09, [AI features](docs/09-ai-features.md), rewritten to the depth of chapter 23 for the product side: threats mapped to the OWASP Top 10 for LLM Applications 2025, prompt injection (direct and indirect), output handling, RAG tenant isolation, tool-call permissions, PII minimisation, provider retention and training terms, cost limits, evals, logging and human approval, each with the test that proves it.
+- `examples/worker/src/rag.ts` and migration `0005_ai.sql`: retrieval bound to the session tenant in the SQL; a tenant id in the request is ignored. `examples/worker/src/ai-tools.ts`: tool allowlist, strict argument schemas, secret check, HMAC approval tokens bound to the exact call, SSRF checks, redirects refused, escaped output. 11 tests in `test/ai.test.ts`.
+- Invariants SEC-032 (RAG tenant binding), SEC-033 (tool allowlist and approval), SEC-034 (SSRF block); 12 new security mutants, all killed.
+- Adversarial suite: 16 application-level cases (A01 to A12, G11, C08 to C10) that run the Worker AI modules under Node.
+- `scripts/check-docs.mjs`: fails when skill, chapter, invariant or mutant counts in the docs drift, when an "AGENTS.md section N" reference has no heading, when a chapter is missing from the README, or when a relative link is broken. 7 tests; runs in `security-gates.yml`.
+- ASVS: 1.3.6 now Tested; 8.2.2 and 15.3.2 cite the new tests.
+
 - Chapter 27, [supply chain](docs/27-supply-chain.md): lockfiles and integrity, actions pinned by SHA, Dependabot grouping and cooldown, install scripts, SBOMs, attestations and how to verify them, and what is still not covered.
 - `scripts/dep-policy.mjs` and [`security/dependency-policy.json`](security/dependency-policy.json): dependency policy as code. Fails on packages without an sha512 `integrity`, on anything not resolved from the npm registry over HTTPS (git, tarball URLs, local files), and on install scripts that are not allowlisted with a reason. Lists the packages a pull request adds or changes. On pull requests that change a lockfile it also asks the registry for publish age (under 7 days fails) and deprecation. 19 tests with fixture lockfiles.
 - `scripts/sbom.mjs`: CycloneDX SBOMs for each example (`npm sbom`, lockfile only) and for the Python tool. 9 tests.
@@ -15,6 +22,10 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 - `supply-chain.yml` workflow: the dependency policy on every pull request and push to `main`.
 - `hygiene.yml` workflow and `scripts/hygiene-issue.mjs`: on the 1st of each month, opens or updates one "Monthly security hygiene" issue built from [docs/operations.md](docs/operations.md), with the Scorecard score, `npm audit` per example, open Dependabot PRs, and the age of the ZAP image and atheris pins. `--dry-run` prints the issue locally. 13 tests.
 - This changelog and [docs/release-process.md](docs/release-process.md).
+
+### Fixed
+
+- README said 10 Claude Code skills; there are 11. Template placeholder links that pointed at a missing file `link`.
 
 ### Changed
 
