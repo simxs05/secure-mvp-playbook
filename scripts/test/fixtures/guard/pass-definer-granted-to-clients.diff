@@ -1,0 +1,18 @@
+diff --git a/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql b/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
+--- a/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
++++ b/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
+@@ -0,0 +1,14 @@
++create or replace function private.hit_rate_limit(p_key text, p_limit int)
++returns boolean
++language plpgsql
++security definer
++set search_path = ''
++as $$
++begin
++  return true;
++end;
++$$;
++revoke execute on function private.hit_rate_limit(text, int) from public, anon, authenticated;
++grant execute on function private.hit_rate_limit(text, int) to service_role;
++create function public.my_orgs() returns setof uuid language sql security invoker set search_path = '' as $$ select 1; $$;
++grant execute on function public.my_orgs() to authenticated;

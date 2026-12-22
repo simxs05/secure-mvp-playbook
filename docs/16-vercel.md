@@ -15,7 +15,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 ## 2. A real Content-Security-Policy
 
-- Generate a **nonce per request in middleware** and use `script-src 'self' 'nonce-…' 'strict-dynamic'`. No `'unsafe-inline'` for scripts.
+- Generate a **nonce per request in middleware** and use `script-src 'self' 'nonce-…' 'strict-dynamic'`. No `'unsafe-inline'` for scripts. Set the CSP on the **forwarded request** headers too, not only on the response: Next.js reads the nonce for its own framework and page scripts from the request's `Content-Security-Policy` header ([Next.js CSP guide](https://nextjs.org/docs/app/guides/content-security-policy)). With only `x-nonce` forwarded, those scripts get no nonce, `'strict-dynamic'` blocks them, and the page never hydrates. The example's `nonceRequestHeaders()` in [`lib/security-headers.ts`](../examples/vercel/lib/security-headers.ts) does both.
 - **Name the one database host in `connect-src`** (`https://<project>.supabase.co` and its `wss://` for realtime). An injected script then can't send a session token anywhere else.
 - `style-src 'unsafe-inline'` is a common, documented concession (many UI libraries inject styles); scripts are what matter most. Remove it if your stack allows.
 - List exact hosts for images (`images.remotePatterns`) and allowed origins for Server Actions (`experimental.serverActions.allowedOrigins`).
@@ -33,7 +33,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 ## 4. Cron jobs
 
-- Vercel Cron calls your route with `Authorization: Bearer $CRON_SECRET`. **Fail closed:** if `CRON_SECRET` is unset or short, reject everything. An unset variable must never mean "open". Compare in constant time.
+- Vercel Cron calls your route with `Authorization: Bearer $CRON_SECRET`. **Fail closed:** if `CRON_SECRET` is unset or short, reject everything. An unset variable must never mean "open". Compare in constant time. **Fail loudly too:** a missing or too-short secret is a deploy mistake, so answer `500` with the reason and log it (`cronAuthResponse()` in [`lib/cron-auth.ts`](../examples/vercel/lib/cron-auth.ts)); a silent `401` looks exactly like "cron runs and rejects strangers" while no job has run for weeks.
 - Mark cron and private routes `dynamic = "force-dynamic"` and `Cache-Control: no-store`.
 - Make jobs **idempotent** and short (`maxDuration`).
 - **Know when not to use Vercel Cron.** Move a job to a queue or a CI runner (e.g. GitHub Actions, up to 6 hours) when it runs for minutes and hits the function limit, needs repo files that aren't in the serverless bundle, or depends on TypeScript features the function bundler handles differently from your local build. Write jobs as plain importable functions (no `process.exit`, no argv) so any host can run them.

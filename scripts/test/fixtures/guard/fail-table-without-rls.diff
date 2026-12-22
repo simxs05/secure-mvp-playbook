@@ -1,0 +1,13 @@
+diff --git a/examples/supabase/supabase/migrations/20270103000000_tables.sql b/examples/supabase/supabase/migrations/20270103000000_tables.sql
+--- a/examples/supabase/supabase/migrations/20270103000000_tables.sql
++++ b/examples/supabase/supabase/migrations/20270103000000_tables.sql
+@@ -0,0 +1,9 @@
++create table public.invoices (
++  id uuid primary key default gen_random_uuid(),
++  org_id uuid not null
++);
++create table if not exists notes (id bigint primary key, body text);
++create table public.audit (id bigint primary key);
++alter table public.audit enable row level security;
++-- a comment that mentions enable row level security for invoices does not count
++create index invoices_org on public.invoices (org_id);

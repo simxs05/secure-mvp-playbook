@@ -9,7 +9,7 @@ This playbook is built on five rules. Every later chapter is one of these rules 
 A default is the behaviour you get when nobody made a decision. In an MVP, most behaviour is default behaviour, so defaults decide your security.
 
 - The example Worker starts in **mock mode**: no email leaves the system, the bot check accepts only a test token, and outgoing messages are written to an `outbox` table you can inspect. To send anything real you must set `MODE = "live"` on purpose. See [`src/email.ts`](../examples/worker/src/email.ts).
-- Mock mode itself refuses to run unless `ALLOW_MOCK = "true"` is set, so a production deploy that forgot to switch modes fails loudly with a `503` instead of silently accepting fake bot tokens. See the first lines of [`src/index.ts`](../examples/worker/src/index.ts).
+- Mock mode itself refuses to run unless `ALLOW_MOCK = "true"` is set, and those dev values live only in `.dev.vars` (copied from `.dev.vars.example`), never in `wrangler.toml`. The committed config is production-shaped: `MODE = "live"` and no `APP_ORIGIN`, and live mode refuses to run without an `https` `APP_ORIGIN`. So a plain `wrangler deploy` fails loudly with a `503` instead of running in mock mode or with links pointing at localhost. See the first lines of [`src/index.ts`](../examples/worker/src/index.ts).
 
 **Why it matters:** the dangerous state is "half configured". A system that fails closed when it is misconfigured is safer than one that keeps working with a weaker setting.
 

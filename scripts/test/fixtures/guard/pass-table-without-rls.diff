@@ -1,0 +1,15 @@
+diff --git a/examples/supabase/supabase/migrations/20270103000000_tables.sql b/examples/supabase/supabase/migrations/20270103000000_tables.sql
+--- a/examples/supabase/supabase/migrations/20270103000000_tables.sql
++++ b/examples/supabase/supabase/migrations/20270103000000_tables.sql
+@@ -0,0 +1,6 @@
++create table public.invoices (id uuid primary key, org_id uuid not null);
++create table "public"."Notes" (id bigint primary key);
++create table private.jobs (id bigint primary key);
++create temp table scratch (id int);
++alter table public.invoices enable row level security;
++alter table if exists public."Notes" enable row level security;
+diff --git a/examples/worker/migrations/0007_example.sql b/examples/worker/migrations/0007_example.sql
+--- a/examples/worker/migrations/0007_example.sql
++++ b/examples/worker/migrations/0007_example.sql
+@@ -0,0 +1 @@
++CREATE TABLE IF NOT EXISTS used_tokens (jti TEXT PRIMARY KEY);

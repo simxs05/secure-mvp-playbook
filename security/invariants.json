@@ -216,7 +216,8 @@
       "asvs": ["3.4.3", "3.4.6"],
       "evidence": [
         { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "pins connect-src to one database host and uses a nonce" },
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "sends security headers on every response" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "sends security headers on every response" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "middleware forwards the CSP on the request headers with the same nonce, where Next.js reads it" }
       ]
     },
     {
@@ -252,7 +253,8 @@
         { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "accepts the right bearer secret" },
         { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "rejects a wrong secret" },
         { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "fails closed when the secret is not configured" },
-        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "refuses weak secrets" }
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "refuses weak secrets" },
+        { "suite": "vercel", "file": "examples/vercel/test/vercel.test.ts", "test": "a missing or too-short CRON_SECRET fails loudly with the reason, not a silent 401" }
       ]
     },
     {
@@ -278,7 +280,9 @@
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "limits sign-in emails per address across many IPs" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "requires the bot check" },
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "inserts up to the limit succeed" },
-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "database-level rate limit holds even if the API is bypassed" }
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "database-level rate limit holds even if the API is bypassed" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "keys the per-IP limit on the IPv6 /64, so rotating addresses inside it doesn't help" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "keys the per-email limit on the inbox, so +tags don't multiply the mails one person gets" }
       ]
     },
     {
@@ -294,7 +298,9 @@
         { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "does not fork under concurrent appends" },
         { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "verifies across pages" },
         { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "the scheduled check alerts when the audit chain is broken" },
-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "every insert is audited" }
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "every insert is audited" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "the 30-minute check walks only rows added since its checkpoint, and still catches edits to them" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "raises its own alert when the scheduled check itself fails" }
       ]
     },
     {
@@ -348,7 +354,8 @@
       "severity": "high",
       "asvs": ["13.4.2", "15.2.3", "13.2.3"],
       "evidence": [
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses to run in mock mode unless mock mode is explicitly allowed" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses to run in mock mode unless mock mode is explicitly allowed" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "fails closed in live mode without an https APP_ORIGIN, so a bare deploy never runs half-configured" }
       ]
     },
     {
@@ -361,7 +368,10 @@
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects line breaks in email addresses (no header injection into outgoing mail)" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses link tokens that could carry markup into the interstitial page" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "rejects oversized bodies before parsing" },
-        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "rejects oversized bodies with 413 and wrong content types with 415" }
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "rejects oversized bodies with 413 and wrong content types with 415" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "stops reading a chunked body without Content-Length past the cap on every unauthenticated endpoint" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "answers 400, not 500, when a JSON field is an object instead of a string" },
+        { "suite": "worker", "file": "examples/worker/test/features.test.ts", "test": "encodes a filename with a lone surrogate instead of throwing (no 500 from a hostile name)" }
       ]
     },
     {
@@ -438,7 +448,53 @@
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "checkFetchUrl fails closed when no allowedHosts is configured" },
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "the dev-only allowAnyHostInDevelopment opt-out allows public hosts but keeps the address checks" },
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool resolves the host and refuses private, loopback, link-local or metadata answers" },
-        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "dohResolve asks Cloudflare DNS-over-HTTPS for A and AAAA records with accept: application/dns-json" }
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "dohResolve asks Cloudflare DNS-over-HTTPS for A and AAAA records with accept: application/dns-json" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "addressBlocked refuses IPv6 forms that embed or tunnel to a private IPv4 address" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool stops reading a response at maxBytes instead of buffering all of it" }
+      ]
+    },
+    {
+      "id": "SEC-036",
+      "title": "An approval for a side-effect tool call works once: replaying the token is refused, even in a race",
+      "rationale": "An approval bound to the exact call still sends the same email, payment or deletion again every time it is replayed until it expires. A model, a retried request or anyone who sees the token could repeat the action. Each token carries a random id that is claimed atomically under a primary key; a missing single-use store fails closed.",
+      "severity": "high",
+      "asvs": ["2.3.4", "8.2.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "an approval token is single use: a replay of the same approved call is refused" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "runs a side-effect tool only with an approval for this user, tool and exact arguments" }
+      ]
+    },
+    {
+      "id": "SEC-037",
+      "title": "Only a tenant admin or owner can create or revoke the tenant's API keys",
+      "rationale": "An API key acts for the whole tenant. If any member (or any user who knows a tenant id) can mint one, they get a long-lived credential with the tenant's scopes; if any member can revoke one, they can cut off the tenant's integrations. The role is read from memberships, the same rule invites use.",
+      "severity": "high",
+      "asvs": ["8.2.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/features.test.ts", "test": "only a tenant admin or owner can create or revoke a key" }
+      ]
+    },
+    {
+      "id": "SEC-038",
+      "title": "A suppressed address is never mailed again, even when a complaint lands between the check and the write",
+      "rationale": "Mailing an address that complained or bounced hurts the sending domain's reputation and can break anti-spam law. A check in one statement and a write in another leave a window where a complaint webhook or a confirmation is overwritten back to pending and mailed; the suppression check therefore lives inside the upsert.",
+      "severity": "medium",
+      "asvs": ["2.3.4"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "never re-mails an address that complained" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "never flips a suppressed address back to pending when a complaint lands between check and write" }
+      ]
+    },
+    {
+      "id": "SEC-039",
+      "title": "Tables that unauthenticated traffic can grow are bounded by caps and the retention job",
+      "rationale": "CSP reports, webhook ids, used approval ids and canary hits are written by requests anyone can send. Without a cap and a purge they grow until D1 hits its size limit and every write in the app fails. The audit log itself is never pruned (that would break the chain), so what reaches it is capped instead.",
+      "severity": "medium",
+      "asvs": ["15.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/retention.test.ts", "test": "deletes only rows whose purpose has ended, and keeps the rest" },
+        { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "caps canary-key rows in the audit log but keeps alerting" },
+        { "suite": "worker", "file": "examples/worker/test/advanced.test.ts", "test": "enforces the daily cap" }
       ]
     }
   ]

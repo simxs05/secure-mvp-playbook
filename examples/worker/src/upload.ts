@@ -11,7 +11,6 @@
  *    original name encoded per RFC 6266 / RFC 8187 so it can't inject header parameters.
  * Serve uploads from a separate origin (a storage bucket domain) too; that is configuration, not code.
  */
-import { readLimitedBytes } from "./body";
 import { randomToken } from "./crypto";
 import { SECURITY_HEADERS } from "./headers";
 
@@ -61,7 +60,29 @@ export function validateUpload(bytes: Uint8Array, declaredName: string, maxBytes
  * stops reading at the first chunk past it.
  */
 export async function readUploadBody(req: Request, maxBytes = MAX_UPLOAD_BYTES): Promise<Uint8Array | null> {
-  return readLimitedBytes(req, maxBytes);
+  const declared = Number(req.headers.get("Content-Length") ?? "0");
+  if (!Number.isFinite(declared) || declared > maxBytes) return null;
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
 }
 
 /** Replaces lone UTF-16 surrogates with U+FFFD (what String.prototype.toWellFormed does), so encodeURIComponent can't throw. */

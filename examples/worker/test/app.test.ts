@@ -150,15 +150,15 @@ function countingStream(totalBytes: number, chunk = 64 * 1024) {
 }
 
 describe("hostile bodies and keys", () => {
-  for (const path of ["/api/subscribe", "/api/confirm", "/api/admin/magic-link", "/api/admin/verify", "/api/webhooks/email"]) {
-    it(`stops reading a chunked body without Content-Length past the cap on ${path}`, async () => {
+  it("stops reading a chunked body without Content-Length past the cap on every unauthenticated endpoint", async () => {
+    for (const path of ["/api/subscribe", "/api/confirm", "/api/admin/magic-link", "/api/admin/verify", "/api/webhooks/email"]) {
       const { stream, pulled } = countingStream(20 * 1024 * 1024);
       const req = new Request(ORIGIN + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: stream, duplex: "half" } as RequestInit);
       const res = await worker.fetch(req, env);
-      expect(res.status).toBe(413);
+      expect([path, res.status]).toEqual([path, 413]);
       expect(pulled()).toBeLessThan(1024 * 1024); // the cap is 4 KB (256 KB for the webhook), never the 20 MB
-    });
-  }
+    }
+  });
 
   it("answers 400, not 500, when a JSON field is an object instead of a string", async () => {
     for (const [path, body] of [

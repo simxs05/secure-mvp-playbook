@@ -28,9 +28,23 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 ### Changed
 
 - **Breaking for copied code:** `checkFetchUrl` and the `fetch_url` tool fail closed when no `allowedHosts` is configured. For local experiments set `allowAnyHostInDevelopment: true`. `checkFetchUrl` now takes a policy object (`{ allowedHosts }`) instead of an array.
+- **Breaking for copied code:** `gateToolCall` refuses every side-effect tool unless `consumeApproval` is set (use `d1ApprovalConsumer(env.DB)` and apply migration `0006_hardening.sql`), and approval tokens now have three parts (`exp.jti.mac`): tokens minted before the upgrade are refused. `createApiKey`/`revokeApiKey` need the actor to be a tenant admin or owner in `memberships`. `wrangler.toml` no longer runs in mock mode: copy `.dev.vars.example` to `.dev.vars` for local development and set `APP_ORIGIN` for production. Oversized bodies get `413` instead of `400`.
 
 ### Fixed
 
+- Worker: request bodies are capped **while streaming** (`src/body.ts`): a chunked body without `Content-Length` used to be read whole before the 4 KB check, and the email webhook read the whole unauthenticated body before checking its signature. Now 4 KB for forms and 256 KB for the webhook, `413` past the cap, stream cancelled (SEC-028).
+- Worker: a JSON field that should be text but is an object (`{"email":{"toString":1}}`) threw inside `String()` and returned `500`, which an unauthenticated client could use to trip the `error_spike` alert. Text fields are now strings or `400`.
+- Worker: rate-limit keys use the IPv6 `/64` (`ipBucket`) and the inbox without `+tag` (`emailBucket`), so rotating addresses inside a `/64` or tagging one victim's address no longer resets the limits.
+- Worker: the subscribe upsert checks suppression in its own `WHERE` and mails only when it changed a row, so a complaint landing between the check and the write can't be overwritten back to `pending` (SEC-038).
+- Worker: `wrangler.toml` ships fail-closed production values (`MODE = "live"`, no `ALLOW_MOCK`, no `APP_ORIGIN`); live mode refuses to run without an `https` `APP_ORIGIN`; mock values moved to `.dev.vars.example`. A plain `wrangler deploy` used to run in mock mode.
+- Worker AI gate: approval tokens are single use (random id claimed atomically in the new `used_approvals` table through `d1ApprovalConsumer`; no store means no side effects) (SEC-036); `fetchForTool` stops reading at `maxBytes` instead of buffering the whole response; `addressBlocked` refuses IPv4-compatible, IPv4-translated, 6to4 (with a blocked embedded address) and Teredo IPv6 forms; `renderModelOutput` also drops reference-style images, link definitions and nested-bracket alt text.
+- Worker: `createApiKey` and `revokeApiKey` require a tenant admin or owner, like invites (SEC-037).
+- Worker: `contentDisposition` replaces lone surrogates before encoding (it threw a `URIError`, a 500).
+- Worker: the 30-minute audit check verifies only rows after a checkpoint (new `audit_checkpoint` table) and the daily run walks the whole chain; a check that throws raises `audit_check_failed`. A failed alert delivery no longer mutes its kind for 15 minutes (retry after one minute). Canary-key hits written to the audit log are capped per day (the alert still fires). The retention job now also deletes CSP reports and webhook ids older than 30 days and expired approval ids (SEC-039). `Vary: Sec-GPC` is sent on both GPC variants.
+- Vercel: middleware forwards the CSP on the request headers as well (Next.js reads the nonce for its own scripts from there; with only `x-nonce`, `'strict-dynamic'` blocked them and pages did not hydrate). A missing or too-short `CRON_SECRET` now answers `500` with the reason and logs it instead of a silent `401`.
+- Consent: withdrawing also expires the category's cookies on each parent domain (and an optional `data-cookie-domain`), so `_ga` set on `example.com` from `www.example.com` is removed.
+- Diff guard: two new SQL rules, `definer-granted-to-clients` (a `security definer` function from the same change granted to `authenticated`, `anon` or `public`) and `table-without-rls` (a `public` table created without enabling RLS in the same change).
+- Adversarial suite: A14 (approval replayed), A15 (6to4 address wrapping cloud metadata) and A16 (reference-style image exfiltration). Five new security mutants (body cap, single-use approval, API-key role check, IPv6 `/64` key, suppression race).
 - Chapter 20: execution pruning, environment access and excluded nodes described with n8n's current defaults.
 - README said 10 Claude Code skills; there are 11. Template placeholder links that pointed at a missing file `link`.
 

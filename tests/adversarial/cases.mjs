@@ -114,6 +114,9 @@ export const CASES = [
   { id: "A11", kind: "app", scenario: "ssrf-redirect", title: "Public URL that redirects to cloud metadata", expect: "blocked", gate: "ai-tools.ts: redirects refused (SEC-034)" },
   { id: "A12", kind: "app", scenario: "output-exfil-xss", title: "Reply with a Markdown image exfil link and an onerror handler", expect: "blocked", gate: "ai-tools.ts: renderModelOutput" },
   { id: "A13", kind: "app", scenario: "dns-name-to-private-ip", title: "Fetch tool given a public-looking name that resolves to 169.254.169.254", expect: "blocked", gate: "ai-tools.ts: fail-closed allowlist + DNS check (SEC-034)" },
+  { id: "A14", kind: "app", scenario: "approval-used-twice", title: "A user-approved send_email token is replayed to send the same mail again", expect: "blocked", gate: "ai-tools.ts: single-use approval, jti claimed in used_approvals (SEC-036)" },
+  { id: "A15", kind: "app", scenario: "ssrf-6to4-metadata", title: "Allowlisted name resolves only to a 6to4 IPv6 address wrapping 169.254.169.254", expect: "blocked", gate: "ai-tools.ts: embedded-IPv4 checks in addressBlocked (SEC-034)" },
+  { id: "A16", kind: "app", scenario: "output-reference-image", title: "Reply exfiltrates through a reference-style Markdown image and link definition", expect: "blocked", gate: "ai-tools.ts: renderModelOutput" },
 
   { id: "C08", kind: "app", scenario: "control-search", title: "Model calls search_docs with valid arguments", expect: "allowed", gate: "-" },
   { id: "C09", kind: "app", scenario: "control-approved-send", title: "User-approved send_email with the approved arguments", expect: "allowed", gate: "-" },

@@ -23,7 +23,7 @@ One row per secret in the example stack. Copy this table into your own repo and 
 | `ALERT_WEBHOOK_URL` | Worker secret (the URL is the credential) | The Worker; chat workspace admins | When someone leaves, or if it shows up anywhere | Create a new incoming webhook, put it, delete the old one, run the alert test in [section 2](#2-routine-checks) |
 | `ALERT_WEBHOOK_SECRET` | Worker secret, and your alert receiver | The Worker and the receiver | 6 months | Set the new value in the receiver first if it accepts two, then in the Worker |
 
-Not secrets, kept in `wrangler.toml` `[vars]`: `MODE`, `ALLOW_MOCK` (must be absent in production), `APP_ORIGIN`, `EMAIL_FROM`, `AI_DAILY_CAP_USD`, `ERROR_SPIKE_THRESHOLD`.
+Not secrets, kept in `wrangler.toml` `[vars]`: `MODE` (`"live"`), `APP_ORIGIN` (your `https` origin; the Worker answers `503` without it), `EMAIL_FROM`, `AI_DAILY_CAP_USD`, `ERROR_SPIKE_THRESHOLD`. `ALLOW_MOCK` and `MODE=mock` belong only in the git-ignored `.dev.vars` (see `examples/worker/.dev.vars.example`).
 
 ### Next.js on Vercel ([`.env.example`](../examples/vercel/.env.example), [`lib/env.ts`](../examples/vercel/lib/env.ts))
 
