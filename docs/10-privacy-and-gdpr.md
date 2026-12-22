@@ -28,6 +28,19 @@ Under the ePrivacy rules (in Greece, Law 3471/2006 Art. 4(5)), cookies that are 
 - A preference such as "don't show the newsletter popup again" can live in `localStorage` on the device; say so in the policy.
 - If you have nothing that needs consent, you need no banner. Don't add one for show.
 
+### If you need non-essential cookies
+
+Sometimes you really do need an analytics or ads tag that sets cookies or reads the device. Then the tag must not run until the visitor opts in (ePrivacy Directive Art. 5(3)), and the banner must not push them towards "yes". The [consent example](../examples/consent/README.md) is plain HTML and a small dependency-free module, tested in a real browser:
+
+- Tags are written as `<script type="text/plain" data-consent="analytics">` placeholders, so nothing optional loads before consent.
+- "Reject all" sits next to "Accept all" on the first layer, with the same size, weight and colours, one click each. The CNIL says refusing must be as easy as accepting; the ICO asks for an equally prominent "reject all".
+- Categories start unticked, with no "legitimate interest" switches. Pre-ticked boxes are not valid consent (EDPB Guidelines 05/2020, CJEU *Planet49*).
+- The choice is stored first party with a timestamp and policy version; a new version asks again.
+- A "Cookie settings" link on every page makes withdrawing as easy as consenting.
+- Global Privacy Control is treated as "Reject all".
+
+Avoid the deceptive patterns the EDPB describes in [Guidelines 03/2022](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-032022-deceptive-design-patterns-social-media_en) (written for social media, but they read straight onto banners): a grey "reject" next to a bright "accept", reject hidden on a second screen, or wording that guilt-trips. Then run the [privacy audit](../examples/privacy-audit) with `--crawl` (and `--login` for signed-in pages) before and after accepting, to check that nothing loads early on any page.
+
 ### Self-host fonts and scripts
 
 It removes a third-party data transfer and keeps your CSP short ([chapter 05](05-csrf-and-headers.md)).
@@ -60,7 +73,7 @@ Describe what you protect and that you use reasonable measures. Don't list exact
 ## Checklist
 
 - [ ] Data minimised; optional fields really optional
-- [ ] Only strictly necessary cookies, or a real consent flow
+- [ ] Only strictly necessary cookies, or a real consent flow ([example](../examples/consent/README.md): equal reject, nothing before opt-in, easy withdrawal)
 - [ ] Fonts and scripts self-hosted
 - [ ] Policy written from the schema and integrations; processors and transfers listed
 - [ ] Retention enforced by jobs; access and deletion requests handled within a month

@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-475%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-491%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -36,7 +36,8 @@ It covers the two stacks most small teams actually use:
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
 | 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 133 tests in the real Workers runtime with D1 |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 30 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
-| 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json) |
+| 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, on one page, a list, a same-origin crawl or behind sign-in (`--login`, `--storage-state`), so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json), on any page |
+| 🍪 **[Cookie consent](examples/consent)** | Only if you need non-essential cookies: no tags before opt-in, "Reject all" as prominent as "Accept all", unticked categories, versioned consent record, always-visible withdrawal, Global Privacy Control as reject. Dependency free, 7 Playwright tests |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard, client-bundle secret scan. 17 tests |
 | 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), [security gates](docs/24-security-gates.md) (invariants, diff guard, evidence report), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
 | 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist |
@@ -50,7 +51,8 @@ Every pull request runs:
 | `test / examples` | Worker typecheck + 133 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 30 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges |
 | `test / vercel` | 17 tests, then the client-bundle secret scan |
-| `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser; fails on a host missing from the data inventory (3 tests) |
+| `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser, across a crawl and after sign-in; fails on a host missing from the data inventory (12 tests) |
+| `test / consent` | The cookie-consent example in a real browser: nothing loads or sets cookies before consent or after Reject, Accept loads the tag, withdrawal removes it, GPC rejects, Reject and Accept equal and visible at 375px (7 tests) |
 | `security-gates` | [Security gates](docs/24-security-gates.md): 31 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (75 tests for the gates themselves; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off) |
 | `mutation` | 72 targeted security mutants of the Worker (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers); every one must make the suite fail |
 | `agent-safety` | [Existing-app audit](tools/audit) on 3 fixture apps, and an [adversarial agent suite](tests/adversarial): bad-agent diffs and hook payloads run against the real gates, with known gaps listed honestly |

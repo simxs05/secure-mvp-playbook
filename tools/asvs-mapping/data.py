@@ -204,7 +204,7 @@ R = {
 "14.2.4":("T","Encryption, retention and logging controls on sensitive data",w("crypto-shred.ts")+", "+w("crypto.ts")+" (`keyedHash`), "+w("observability.ts"),t(ADV,"makes data unreadable after shredding and records the shredding")+"; "+t(APP,"stores no raw email in rate-limit keys")+"; "+t(OBS,"drops sensitive fields whole, at any depth, and keeps the rest"),"examples"),
 "14.3.1":("T","Sign-out clears authenticated data from the browser",w("session.ts")+" (`signOutHeaders`: `Clear-Site-Data` on both sign-out routes; a front end must also clear its own state)",t(APP,"signs out this session only, and tells the browser to clear site data","sends Clear-Site-Data when signing out everywhere"),"examples"),
 "14.3.2":("T","Anti-caching headers on sensitive responses",w("headers.ts"),t(APP,"sends security headers on every response"),"examples"),
-"14.3.3":("D","Browser storage holds no sensitive data","docs/04-sessions-and-login.md (no tokens in `localStorage`); "+f"`examples/privacy-audit/audit.mjs`"+" lists storage keys",NONE+" for the app itself","privacy-audit"),
+"14.3.3":("D","Browser storage holds no sensitive data","docs/04-sessions-and-login.md (no tokens in `localStorage`); "+f"`examples/privacy-audit/audit.mjs`"+" lists cookie and storage keys across a crawl and after sign-in (`--crawl`, `--login`), for a human to judge",NONE+" for the app itself (the audit lists keys; it cannot tell whether a value is sensitive)","privacy-audit"),
 # V15
 "15.1.1":("N","No written remediation deadlines for vulnerable dependencies (e.g. critical in 7 days)."),
 "15.1.2":("N","No SBOM; lockfiles are committed and Dependabot is configured, but no inventory is generated."),
