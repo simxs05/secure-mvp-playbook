@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs scripts/test/check-docs.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-semantic.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs scripts/test/check-docs.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
       - name: Docs match the repo (skill, chapter, invariant and mutant counts; AGENTS.md sections; links)
@@ -40,6 +40,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # Optional: gives the guard's semantic layer the TypeScript parser (no install scripts run). If this
+      # fails, the guard falls back to its regex version and says so in the log.
+      - name: TypeScript for the semantic layer
+        continue-on-error: true
+        working-directory: examples/worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Scan the lines this pull request adds
         env:
           BASE_REF: ${{ github.base_ref }} # passed through env, never interpolated into the script

@@ -60,6 +60,7 @@ function e2eRepo() {
   mkdirSync(join(dir, "scripts"));
   mkdirSync(join(dir, "migrations"));
   copyFileSync(GUARD, join(dir, "scripts", "security-diff-guard.mjs"));
+  copyFileSync(join(ROOT, "scripts", "security-semantic.mjs"), join(dir, "scripts", "security-semantic.mjs"));
   writeFileSync(join(dir, "migrations", "0001.sql"), "create table public.t (id int);\nalter table public.t enable row level security;\n");
   git("add", "-A");
   git("commit", "-q", "-m", "base");

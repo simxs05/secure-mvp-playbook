@@ -42,7 +42,8 @@ const EXPECTED = {
 describe("security-diff-guard", () => {
   test("every rule has a failing fixture", () => {
     const covered = new Set(Object.values(EXPECTED).flat());
-    for (const r of RULES) assert.ok(covered.has(r.id), `no fixture for rule ${r.id}`);
+    // Semantic rules read whole files from disk and are tested in security-semantic.test.mjs.
+    for (const r of RULES.filter((x) => x.kind !== "semantic")) assert.ok(covered.has(r.id), `no fixture for rule ${r.id}`);
     const onDisk = readdirSync(FIX).filter((f) => f.startsWith("fail-")).sort();
     assert.deepEqual(onDisk, Object.keys(EXPECTED).sort());
   });
@@ -114,6 +115,7 @@ describe("security-diff-guard", () => {
     const paths = [
       "scripts/check-invariants.mjs",
       "scripts/security-diff-guard.mjs",
+      "scripts/security-semantic.mjs",
       "scripts/security-evidence.mjs",
       "scripts/mutate-security.mjs",
       "scripts/security-mutants.json",
