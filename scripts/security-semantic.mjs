@@ -33,7 +33,11 @@ const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE(?:_KEY)?\b|\bservice[_-]?role[_-]?ke
 const USE_CLIENT = /^\s*["']use client["']/m;
 const ACAO = /^access-control-allow-origin$/i;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?)$/;
-const TEST_FILE = /(^|\/)(test|tests|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+const TEST_DIR = /(?:^|\/)(?:test|tests|__tests__|spec)\//;
+const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const TEST_FILE = { test: (p) => TEST_DIR.test(p) || TEST_NAME.test(p) };
+/** Escapes every regex metacharacter, so an identifier like `$x` matches literally. */
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const CLIENT_PATH = (p) => /(^|\/)app\/(?:.*\/)?page\.[cm]?[jt]sx?$/.test(p) || /(^|\/)(?:components|hooks)\//.test(p);
 
 /** Loads the TypeScript compiler from an example's node_modules, or returns null. */
@@ -176,7 +180,7 @@ function regexFindings(text) {
       const m = l.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/) || l.match(/^\s*([A-Za-z_$][\w$]*)\s*=\s*(.*)$/);
       if (!m) return;
       if (srcRe.test(m[2])) names.set(m[1], i + 1);
-      else for (const [n, at] of names) if (new RegExp(`\\b${n.replace(/\$/g, "\\$")}\\b`).test(m[2])) names.set(m[1], at);
+      else for (const [n, at] of names) if (new RegExp(`(?<![\\w$])${esc(n)}(?![\\w$])`).test(m[2])) names.set(m[1], at);
     });
     return names;
   };
@@ -184,12 +188,13 @@ function regexFindings(text) {
   for (const [name, at] of rnd)
     lines.forEach((l, i) => {
       const m = l.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/) || l.match(/([A-Za-z_$][\w$]*)\s*:\s*(.*)$/);
-      if (m && m[1] !== name && SECRET_NAME.test(m[1]) && !/\bMath\.random\s*\(/.test(m[2]) && new RegExp(`\\b${name}\\b`).test(m[2])) out.push({ rule: "insecure-random-flow", line: i + 1, lines: [at], text: l });
+      if (m && m[1] !== name && SECRET_NAME.test(m[1]) && !/\bMath\.random\s*\(/.test(m[2]) && new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`).test(m[2])) out.push({ rule: "insecure-random-flow", line: i + 1, lines: [at], text: l });
     });
   const org = follow(/headers\s*(?:\.get\s*\(\s*["'`]origin["'`]\s*\)|\.origin\b|\[\s*["'`]origin["'`]\s*\])/i);
   for (const [name, at] of org) {
-    const n = new RegExp(`\\b${name}\\b`);
-    const guarded = new RegExp(`\\.(?:includes|has|test|indexOf)\\(\\s*${name}\\s*\\)|\\b${name}\\s*[!=]==?|[!=]==?\\s*${name}\\b`).test(text);
+    const id = esc(name);
+    const n = new RegExp(`(?<![\\w$])${id}(?![\\w$])`);
+    const guarded = new RegExp(`\\.(?:includes|has|test|indexOf)\\(\\s*${id}\\s*\\)|(?<![\\w$])${id}\\s*[!=]==?|[!=]==?\\s*${id}(?![\\w$])`).test(text);
     if (guarded) continue;
     lines.forEach((l, i) => {
       if (/access-control-allow-origin/i.test(l) && n.test(l.replace(/["'`][^"'`]*["'`]/g, ""))) out.push({ rule: "cors-origin-reflected", line: i + 1, lines: [at], text: l });
