@@ -27,6 +27,8 @@ It covers the two stacks most small teams actually use:
 - **Supabase + Vercel + Next.js**, the default startup stack: RLS that is enabled, forced and tested in SQL, safe Vercel config, middleware, crons and secrets.
 - **Cloudflare Workers + D1**, the free option that is also very reliable for specific jobs: forms, webhooks, static sites and small edge APIs.
 
+> ⚠️ **Use at your own risk.** Everything here is provided as is, without warranty, and is not legal, tax or professional security advice. You are responsible for the security and compliance of anything you build with it. Read the [Disclaimer](DISCLAIMER.md) before using it.
+
 ## What's inside
 
 | | |
@@ -149,7 +151,7 @@ flowchart LR
 - **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
 - **Using an AI coding agent?** See [Using this with AI agents](#using-this-with-ai-agents) below.
 
-> **Responsibility.** This is one builder's guide, written at a point in time. It is not legal advice and not a substitute for your own responsibility to secure your product. Verify what you apply against current official sources, and get a lawyer and a security review for anything high-risk.
+> **Responsibility.** See also the full [Disclaimer](DISCLAIMER.md). This is one builder's guide, written at a point in time. It is not legal advice and not a substitute for your own responsibility to secure your product. Verify what you apply against current official sources, and get a lawyer and a security review for anything high-risk.
 
 ## Using this with AI agents
 
