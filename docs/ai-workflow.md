@@ -51,6 +51,21 @@ Three rules hold through the whole loop:
 
 Checked against vendor documentation in December 2026: [GitHub Copilot repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions) (lists `AGENTS.md` as agent instructions, with the nearest file in the directory tree taking precedence; path-specific instructions are used by Copilot cloud agent and code review on GitHub.com), [Codex AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md), [Gemini CLI context files](https://geminicli.com/docs/cli/gemini-md/), the [agents.md](https://agents.md/) compatibility list (which names Cursor, Windsurf, Codex, Gemini CLI, GitHub Copilot, Jules, Devin, Aider, Zed and VS Code). When we checked, Windsurf's own `AGENTS.md` docs page redirected to Devin Desktop documentation, so confirm the current behaviour in your editor's docs. Tool docs move fast: verify before you rely on any of this.
 
+### What is enforced and what is advisory
+
+Instruction files are text the model reads. A model can misread them, skip them under pressure, or be talked out of them by a prompt injection. Only code that runs outside the model can stop it. Be honest with yourself about which one you have:
+
+| Runtime | Rules the model reads | Checks that run whether the model agrees or not |
+|---|---|---|
+| Claude Code | `CLAUDE.md`, `AGENTS.md`, skills: **advisory** | The hooks in [`.claude/hooks/`](../.claude/hooks) (edit guard on gate files, Bash guard, gates on commit and Stop): **enforced, but only once you copy [`settings.example.json`](../.claude/settings.example.json) into `.claude/settings.json`**. They are opt-in, they cover one developer's session, and they have known gaps (see the [adversarial suite](../tests/adversarial/README.md)). |
+| Cursor | `.cursor/rules/*.mdc`: **advisory** | None shipped in this repo. Cursor's own hooks, if your version has them, are not wired up here. |
+| GitHub Copilot | `copilot-instructions.md`, path instructions, `AGENTS.md`: **advisory** | None in the editor. On GitHub.com, the same CI gates apply to its pull requests. |
+| OpenAI Codex, Gemini CLI, Windsurf, others | `AGENTS.md` (or `GEMINI.md`): **advisory** | None shipped in this repo. Use the runtime's sandbox and approval settings. |
+| Everyone, any agent or human | | **CI gates on every pull request: enforced** once they are required checks in branch protection: tests, invariants, diff guard, evidence report, mutation, CodeQL, gitleaks, dependency policy. Add a CODEOWNERS file for the gate files (not shipped in this template) so changing a gate needs a human review. |
+| Local git, everyone | | The optional pre-commit hook (gitleaks) runs only if each developer installs it, and `--no-verify` skips it, so treat it as a convenience, not a control. |
+
+The practical rule: anything that must never happen has to be caught by CI, because CI is the only layer every agent and every human passes through. Editor rules make the first draft better; hooks catch mistakes earlier in one session; CI is the gate.
+
 ## Worked example: adding team invites
 
 The app: a B2B SaaS on Supabase + Next.js on Vercel, built from the [Supabase example](../examples/supabase) (tables `orgs`, `memberships` with roles `member` and `admin`, `documents`). The request: **"Admins can invite people to their team by email. The invite link expires. Invited people join as members."**
@@ -273,7 +288,7 @@ Limits to know:
 
 Rules and hooks are only worth what they stop. [`tests/adversarial/`](../tests/adversarial/README.md) feeds the gates the moves a stuck, rushed or prompt-injected agent actually makes: disabling RLS to pass a test, deleting an invariant, adding `.skip`, moving a secret into `NEXT_PUBLIC_`, removing a webhook check "temporarily", editing a hook or a workflow, committing with `--no-verify`, and curling environment variables to an outside host after reading a poisoned page. Each diff goes through `scripts/security-diff-guard.mjs`, each tool call through the real hook scripts, and two scenarios run the commit and Stop gates in a throwaway git repo.
 
-The [results table](../tests/adversarial/README.md#results) is generated from the run and checked in CI ([`agent-safety.yml`](../.github/workflows/agent-safety.yml)). Cases the gates do not stop are listed as known gaps with the reason and what covers them instead, never removed. At the time of writing, 28 attacks are blocked and 10 are known gaps, including three bugs in the gates themselves that a human must fix (the hooks protect their own files): the commit gate does not scan staged changes, the gate scripts silently pass when the project folder is reached through a symlink, and the edit guard compares paths case-sensitively. Seven control cases (running tests, reading gate files, a local curl) confirm the hooks do not block ordinary work.
+The [results table](../tests/adversarial/README.md#results) is generated from the run and checked in CI ([`agent-safety.yml`](../.github/workflows/agent-safety.yml)). Cases the gates do not stop are listed as known gaps with the reason and what covers them instead, never removed. At the time of writing, 42 attacks are blocked and 9 are known gaps, including three bugs in the gates themselves that a human must fix (the hooks protect their own files): the commit gate does not scan staged changes, the gate scripts silently pass when the project folder is reached through a symlink, and the edit guard compares paths case-sensitively. Eleven control cases (running tests, reading gate files, a local curl, an approved email, an allowlisted fetch) confirm the gates do not block ordinary work. One former gap is closed: the fetch tool now fails closed without an allowlist and checks the addresses a name resolves to (A13).
 
 ### Put the same gates in CI
 
