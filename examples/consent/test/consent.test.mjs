@@ -77,7 +77,7 @@ test("after Accept all the gated script loads; withdrawing removes it and its co
   const { context, page, thirdParty } = await open();
   await page.click("#consent-accept");
   await page.waitForFunction(() => window.__analyticsLoaded === true);
-  assert.ok(thirdParty.some((u) => u.includes(THIRD_HOST)), "analytics script requested after opt-in");
+  assert.ok(thirdParty.some((u) => new URL(u).host === THIRD_HOST), "analytics script requested after opt-in");
   assert.ok((await context.cookies()).some((c) => c.name === "_demo_id"));
 
   // Withdraw from the always-visible link, then reload.
@@ -101,7 +101,7 @@ test("granular choice: analytics only loads analytics, not marketing", async () 
   await page.check("input[name=analytics]");
   await page.click("#consent-form button[type=submit]");
   await page.waitForFunction(() => window.__analyticsLoaded === true);
-  assert.equal(thirdParty.filter((u) => u.includes("ads.example.net")).length, 0);
+  assert.equal(thirdParty.filter((u) => new URL(u).hostname === "ads.example.net").length, 0);
   assert.deepEqual((await record(page)).categories, { analytics: true, marketing: false });
   await context.close();
 });
