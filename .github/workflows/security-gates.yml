@@ -9,6 +9,30 @@ on:
 permissions:
   contents: read
 jobs:
+  # Docs-only PRs (only .md, LICENSE or images changed) skip the heavy jobs below.
+  # Fail-safe: anything other than an explicit "false" (including this job failing) runs them.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.f.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ] && files=$(git diff --name-only "$BASE...$HEAD_SHA") && [ -n "$files" ]; then
+            printf '%s\n' "$files"
+            if ! printf '%s\n' "$files" | grep -qvE '(\.md$|^LICENSE$|\.(png|jpe?g|svg|webp|gif)$)'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
   invariants:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -52,6 +76,8 @@ jobs:
         run: node scripts/security-diff-guard.mjs --base "origin/$BASE_REF"
 
   pgtap:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     # The database invariants (SEC-001 to SEC-009 and parts of others) are proved by pgTAP. This job runs the
     # same suite as test.yml's supabase job, but through psql so every assertion is printed as a TAP line
     # ("ok 3 - title"), and hands the file to the evidence job. `supabase test db` only prints a per-file summary.
@@ -86,9 +112,9 @@ jobs:
           retention-days: 7
 
   evidence:
-    needs: pgtap
+    needs: [changes, pgtap]
     # Runs even when the pgtap job failed: then there is no TAP file and the database invariants stay unknown.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

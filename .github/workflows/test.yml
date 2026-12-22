@@ -4,7 +4,33 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  # Docs-only PRs (only .md, LICENSE or images changed) skip the heavy jobs below.
+  # Fail-safe: anything other than an explicit "false" (including this job failing) runs them.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.f.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ] && files=$(git diff --name-only "$BASE...$HEAD_SHA") && [ -n "$files" ]; then
+            printf '%s\n' "$files"
+            if ! printf '%s\n' "$files" | grep -qvE '(\.md$|^LICENSE$|\.(png|jpe?g|svg|webp|gif)$)'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
   examples:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,6 +47,8 @@ jobs:
       - run: npm test
 
   supabase:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,6 +64,8 @@ jobs:
       - run: supabase test db
 
   vercel:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,6 +85,8 @@ jobs:
         run: node scripts/check-client-bundle.mjs app lib middleware.ts next.config.ts
 
   privacy-audit:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -71,6 +103,8 @@ jobs:
       - run: npm test
 
   consent:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # Reuses the privacy-audit Playwright install (same pinned version), then runs the consent example's browser tests.
     defaults:
