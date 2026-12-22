@@ -57,6 +57,8 @@ LLM03 (Supply Chain) and LLM04 (Data and Model Poisoning) matter if you fine-tun
 - **Per-tenant namespaces** in a vector store (Cloudflare Vectorize namespaces or metadata filters, a namespace per tenant in Pinecone and similar) give a second wall. Pass the session tenant, never a request value.
 - **RLS on vector tables in Postgres.** With pgvector on Supabase, `chunks` and `embeddings` carry `tenant_id` with forced RLS, and the similarity search is a `SECURITY INVOKER` function so RLS applies inside it ([chapter 15](15-supabase.md)).
 - **Poisoned documents stay in their tenant.** A document with injected instructions can only reach the tenant that uploaded it.
+- **Low-code RAG set-ups have their own traps:** a service key that bypasses RLS, `USING (true)` policies that open tables to `anon`, and a caller-controlled metadata `filter` treated as isolation. See [chapter 20, vector stores from a workflow](20-automation-platforms.md#vector-stores-from-a-workflow-supabase-pgvector).
+- **Plan deletion:** store the source document id on every chunk, so updates replace old chunks and an erasure request removes all of them.
 
 **The tests.** `ai.test.ts`: *tenant A's query never returns tenant B's rows, even when the query asks for them*; *ignores a tenant id in the request body and binds the tenant from the session*; *keeps tenants apart with stored embeddings and a similarity search*. Invariant SEC-032. For Postgres, the pattern is *tenant A cannot read tenant B documents* in [`security.test.sql`](../examples/supabase/supabase/tests/security.test.sql).
 
