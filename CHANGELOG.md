@@ -6,6 +6,9 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
+### Changed
+- CI: docs-only pull requests (only `.md`, `LICENSE` or images changed) skip the heavy jobs (Supabase, pgTAP, ZAP, CodeQL, example suites) through a `changes` job; skipped jobs count as passed for required checks. Fail-safe: if the check cannot decide, everything runs.
+
 ### Added
 
 - Supabase migration [`20261222000001_rate_limit_hardening.sql`](examples/supabase/supabase/migrations/20261222000001_rate_limit_hardening.sql): the generic `app.hit_rate_limit(scope, max, window)` is now owner-only and rejects a window outside 1 to 86400 seconds, a max outside 1 to 100000 and any scope not in the server-side `app.rate_limit_scopes` allow-list; `authenticated` gets the argument-free `app.hit_documents_rate_limit()` instead, which the documents trigger uses; each hit deletes the caller's expired windows. Before, any signed-in user could call it over RPC with a zero window (division by zero) or unlimited made-up scopes (unbounded `rate_hits` rows). 13 new pgTAP assertions (43 in total) and invariant SEC-035.
