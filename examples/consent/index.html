@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Bump this when the cookie policy changes: everyone is asked again. -->
+<meta name="consent-policy-version" content="2026-12-01">
+<title>Consent example</title>
+<link rel="stylesheet" href="consent.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<main>
+  <h1>Example page</h1>
+  <p>Nothing below runs until you opt in to its category.</p>
+</main>
+
+<footer>
+  <!-- Always visible: withdrawing is as easy as consenting. -->
+  <a href="#cookie-settings" id="consent-settings-link" data-consent-settings>Cookie settings</a>
+  · <a href="/privacy#cookies">Cookie policy</a>
+</footer>
+
+<!-- Gated scripts: type="text/plain" means the browser does not run or fetch them. -->
+<script type="text/plain" data-consent="analytics" data-src="https://analytics.example.com/script.js" data-cookies="_demo_id"></script>
+<script type="text/plain" data-consent="marketing" data-src="https://ads.example.net/pixel.js" data-cookies="_demo_ad"></script>
+
+<section id="consent-banner" role="dialog" aria-labelledby="consent-title" aria-modal="false" hidden>
+  <h2 id="consent-title">Optional cookies</h2>
+  <p>We use optional cookies for analytics and marketing only if you agree. Strictly necessary storage
+    (this choice, and your sign-in) is always on. You can change your mind at any time from
+    "Cookie settings" at the bottom of every page. <a href="/privacy#cookies">Details</a></p>
+  <p id="consent-gpc" hidden>Your browser sends Global Privacy Control, so optional cookies stay off.</p>
+  <div class="consent-actions">
+    <button type="button" id="consent-reject" class="consent-btn">Reject all</button>
+    <button type="button" id="consent-accept" class="consent-btn">Accept all</button>
+  </div>
+  <details>
+    <summary>Choose by category</summary>
+    <form id="consent-form">
+      <label><input type="checkbox" name="analytics"> Analytics: counts visits to improve the site (analytics.example.com)</label>
+      <label><input type="checkbox" name="marketing"> Marketing: measures ads (ads.example.net)</label>
+      <button type="submit" class="consent-btn">Save choices</button>
+    </form>
+  </details>
+</section>
+</body>
+</html>
