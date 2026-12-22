@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-491%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-525%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -34,7 +34,7 @@ It covers the two stacks most small teams actually use:
 | 📖 **[28 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 133 tests in the real Workers runtime with D1 |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 144 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block) |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit, audit trail. 30 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
 | 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, on one page, a list, a same-origin crawl or behind sign-in (`--login`, `--storage-state`), so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json), on any page |
 | 🍪 **[Cookie consent](examples/consent)** | Only if you need non-essential cookies: no tags before opt-in, "Reject all" as prominent as "Accept all", unticked categories, versioned consent record, always-visible withdrawal, Global Privacy Control as reject. Dependency free, 7 Playwright tests |
@@ -48,13 +48,13 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 133 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 144 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 30 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges |
 | `test / vercel` | 17 tests, then the client-bundle secret scan |
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser, across a crawl and after sign-in; fails on a host missing from the data inventory (12 tests) |
 | `test / consent` | The cookie-consent example in a real browser: nothing loads or sets cookies before consent or after Reject, Accept loads the tag, withdrawal removes it, GPC rejects, Reject and Accept equal and visible at 375px (7 tests) |
-| `security-gates` | [Security gates](docs/24-security-gates.md): 31 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (75 tests for the gates themselves; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off) |
-| `mutation` | 72 targeted security mutants of the Worker (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers); every one must make the suite fail |
+| `security-gates` | [Security gates](docs/24-security-gates.md): 34 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran (96 tests for the gates themselves and the docs check; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off) |
+| `mutation` | 84 targeted security mutants of the Worker (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers, AI retrieval and tool calls); every one must make the suite fail |
 | `agent-safety` | [Existing-app audit](tools/audit) on 3 fixture apps, and an [adversarial agent suite](tests/adversarial): bad-agent diffs and hook payloads run against the real gates, with known gaps listed honestly |
 | `supply-chain` / `sbom` / `hygiene` | Lockfile integrity and install-script policy, fresh-package check on PRs, CycloneDX SBOMs, signed attestations on releases, a monthly hygiene issue |
 | `privacy` / `platform-check` | Data inventory drift check against the migrations; dashboard settings and deployed-app probes (live checks only when tokens are configured) |
@@ -62,7 +62,7 @@ Every pull request runs:
 | `dast / zap-baseline` | Starts the Worker locally and runs the ZAP baseline scan ([`.zap/rules.tsv`](.zap/rules.tsv)) |
 | `codeql`, `secrets` (gitleaks, full history), `dependency-review`, `scorecard` | Static analysis, leaked secrets, vulnerable dependencies, supply-chain posture |
 
-**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (91 tested, 56 documented, the rest marked not covered or out of scope with a reason).
+**[ASVS 5.0 mapping](docs/asvs-mapping.md):** every OWASP ASVS 5.0 Level 1 and 2 requirement, with the file that implements it and the test that proves it (92 tested, 55 documented, the rest marked not covered or out of scope with a reason).
 
 This is a playbook with tested examples, not an audited product. An app built from it still needs its own review.
 
@@ -164,7 +164,7 @@ No coding agent? Paste the prompts from [`prompts/`](prompts/README.md) into Cha
 | What | Where |
 |---|---|
 | Rules for every agent | [`AGENTS.md`](AGENTS.md) (Codex and Copilot read it; Claude Code via [`CLAUDE.md`](CLAUDE.md)) |
-| 10 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response |
+| 11 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response, secure-existing-app |
 | Cursor rules | [`.cursor/rules/`](.cursor/rules) |
 | Copilot instructions | [`.github/copilot-instructions.md`](.github/copilot-instructions.md), [`.github/instructions/`](.github/instructions) |
 | Hooks (opt-in) | [`.claude/settings.example.json`](.claude/settings.example.json), [`.claude/hooks/`](.claude/hooks) |

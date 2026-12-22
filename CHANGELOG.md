@@ -6,6 +6,19 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
+### Added
+
+- Chapter 09, [AI features](docs/09-ai-features.md), rewritten to the depth of chapter 23 for the product side: threats mapped to the OWASP Top 10 for LLM Applications 2025, prompt injection (direct and indirect), output handling, RAG tenant isolation, tool-call permissions, PII minimisation, provider retention and training terms, cost limits, evals, logging and human approval, each with the test that proves it.
+- `examples/worker/src/rag.ts` and migration `0005_ai.sql`: retrieval bound to the session tenant in the SQL; a tenant id in the request is ignored. `examples/worker/src/ai-tools.ts`: tool allowlist, strict argument schemas, secret check, HMAC approval tokens bound to the exact call, SSRF checks, redirects refused, escaped output. 11 tests in `test/ai.test.ts`.
+- Invariants SEC-032 (RAG tenant binding), SEC-033 (tool allowlist and approval), SEC-034 (SSRF block); 12 new security mutants, all killed.
+- Adversarial suite: 16 application-level cases (A01 to A12, G11, C08 to C10) that run the Worker AI modules under Node.
+- `scripts/check-docs.mjs`: fails when skill, chapter, invariant or mutant counts in the docs drift, when an "AGENTS.md section N" reference has no heading, when a chapter is missing from the README, or when a relative link is broken. 7 tests; runs in `security-gates.yml`.
+- ASVS: 1.3.6 now Tested; 8.2.2 and 15.3.2 cite the new tests.
+
+### Fixed
+
+- README said 10 Claude Code skills; there are 11. Template placeholder links that pointed at a missing file `link`.
+
 ## [1.0.0] - 2026-12-22
 
 First tagged release: 28 chapters, ASVS 5.0 mapping, security gates, mutation testing, platform checks, existing-app audit, privacy tooling, cookie-consent reference and 491 tests. Also added: issue templates, [ROADMAP.md](ROADMAP.md) and [CONTRIBUTING.md](CONTRIBUTING.md).

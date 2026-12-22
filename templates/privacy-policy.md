@@ -2,7 +2,7 @@
 
 > Fill every `[bracket]`, delete what doesn't apply, and write each section from your own system (see [chapter 17](../docs/17-privacy-policy-and-terms.md)). Run `examples/privacy-audit` first. Not legal advice.
 
-**Last updated:** [date] · [previous versions](link)
+**Last updated:** [date] · Previous versions: [link]
 
 ## In short
 

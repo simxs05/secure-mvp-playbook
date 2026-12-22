@@ -2,7 +2,7 @@
 
 > Fill every `[bracket]` and delete what doesn't apply. Written to be fair to consumers under EU law (see [chapter 17](../docs/17-privacy-policy-and-terms.md)). Not legal advice; have a lawyer review terms for paid or high-risk services.
 
-**Last updated:** [date] · [previous versions](link)
+**Last updated:** [date] · Previous versions: [link]
 
 ## 1. Who we are
 [Product] is run by [legal name], [address], [registration number]. Contact: [email].

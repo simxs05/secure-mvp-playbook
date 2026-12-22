@@ -505,6 +505,90 @@
       "search": "return timingSafeEqual(value, env.CANARY_API_KEY);",
       "replace": "return false;",
       "why": "The planted decoy key would no longer raise an alert when an intruder uses it."
+    },
+    {
+      "id": "rag-tenant-from-request",
+      "file": "src/rag.ts",
+      "search": "  const tenantId = session.tenantId;\n",
+      "replace": "  const tenantId = String((request as Record<string, unknown> | null)?.tenantId ?? session.tenantId);\n",
+      "why": "Retrieval would trust a tenant id from the request body (or from model-filled arguments) instead of the session."
+    },
+    {
+      "id": "rag-tenant-filter-removed",
+      "file": "src/rag.ts",
+      "search": "FROM rag_documents WHERE tenant_id = ?1 ORDER BY",
+      "replace": "FROM rag_documents WHERE ?1 IS NOT NULL ORDER BY",
+      "why": "Without the tenant filter in the SQL, a similarity search scores every tenant's documents."
+    },
+    {
+      "id": "tool-allowlist-bypassed",
+      "file": "src/ai-tools.ts",
+      "search": "if (!Object.prototype.hasOwnProperty.call(TOOLS, tool)) return { ok: false, error: \"unknown_tool\", detail: tool.slice(0, 64) };",
+      "replace": "if (!Object.prototype.hasOwnProperty.call(TOOLS, tool)) return { ok: true, tool, args: args as Record<string, unknown>, sideEffect: false };",
+      "why": "A model could call any function name an injected instruction invents."
+    },
+    {
+      "id": "tool-unknown-args-accepted",
+      "file": "src/ai-tools.ts",
+      "search": "  for (const key of Object.keys(args)) if (!Object.prototype.hasOwnProperty.call(def.args, key)) return `unknown argument ${key}`;\n",
+      "replace": "",
+      "why": "Extra arguments (a tenantId, a bcc) would pass through to the tool instead of being rejected."
+    },
+    {
+      "id": "tool-secret-check-removed",
+      "file": "src/ai-tools.ts",
+      "search": "  if (containsSecret(a, ctx.secrets)) return { ok: false, error: \"secret_in_args\" };\n",
+      "replace": "",
+      "why": "A hijacked model could copy a credential into a URL, a search query or an email body."
+    },
+    {
+      "id": "tool-approval-skipped",
+      "file": "src/ai-tools.ts",
+      "search": "  if (def.sideEffect) {",
+      "replace": "  if (def.sideEffect && false) {",
+      "why": "Side-effect tools such as send_email would run without a human approval."
+    },
+    {
+      "id": "tool-approval-not-bound-to-args",
+      "file": "src/ai-tools.ts",
+      "search": "canonical({ v: 1, tenantId: ctx.tenantId, userId: ctx.userId, tool, args, exp })",
+      "replace": "canonical({ v: 1, tenantId: ctx.tenantId, userId: ctx.userId, tool, exp })",
+      "why": "An approval for one recipient and body could be replayed for any other arguments."
+    },
+    {
+      "id": "ssrf-private-ip-allowed",
+      "file": "src/ai-tools.ts",
+      "search": "    if (ipv4Blocked(host)) return { ok: false, reason: \"private, loopback, link-local or reserved address\" };\n",
+      "replace": "",
+      "why": "The fetch tool could reach cloud metadata, loopback and private network addresses."
+    },
+    {
+      "id": "ssrf-link-local-allowed",
+      "file": "src/ai-tools.ts",
+      "search": "    (a === 169 && b === 254) || // link-local, including cloud metadata 169.254.169.254\n",
+      "replace": "",
+      "why": "169.254.169.254 (cloud metadata credentials) would pass the address check."
+    },
+    {
+      "id": "ssrf-http-allowed",
+      "file": "src/ai-tools.ts",
+      "search": "  if (url.protocol !== \"https:\") return { ok: false, reason: \"only https is allowed\" };\n",
+      "replace": "",
+      "why": "Plain http, ftp and other schemes would be fetched."
+    },
+    {
+      "id": "ssrf-redirect-followed",
+      "file": "src/ai-tools.ts",
+      "search": "{ redirect: \"manual\", headers: { accept: \"text/html, text/plain\" } }",
+      "replace": "{ redirect: \"follow\", headers: { accept: \"text/html, text/plain\" } }",
+      "why": "A public URL that redirects to 169.254.169.254 would skip the check."
+    },
+    {
+      "id": "model-output-not-escaped",
+      "file": "src/ai-tools.ts",
+      "search": "  return escapeHtml(noImages).replace(",
+      "replace": "  return noImages.replace(",
+      "why": "Model output containing HTML would render as markup (XSS)."
     }
   ]
 }
