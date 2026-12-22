@@ -14,7 +14,7 @@
  * The output is a starting point for a record of processing (GDPR Art. 30) and a data-flow picture.
  * It never invents a value: anything the inventory does not say becomes a TODO. Not legal advice.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -348,7 +348,18 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** True when this file is the script Node was started with. Compares real paths on both sides: Node resolves
+ * symlinks for import.meta.url but not for argv[1], so a plain comparison is false through a symlinked folder
+ * and the script would silently do nothing and exit 0 (fail-open). */
+function isMainModule() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (e) {

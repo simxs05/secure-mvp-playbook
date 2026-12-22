@@ -1,7 +1,7 @@
 -- pgTAP: run with `supabase test db`. Everything happens in one transaction and is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(43);
 
 -- Seed as the owner: two tenants, one user each.
 insert into public.orgs (id, name) values
@@ -14,6 +14,9 @@ insert into public.documents (org_id, title, created_by) values
   ('00000000-0000-0000-0000-00000000000a', 'A plan', '00000000-0000-0000-0000-0000000000a1'),
   ('00000000-0000-0000-0000-00000000000b', 'B plan', '00000000-0000-0000-0000-0000000000b1');
 insert into public.internal_notes (org_id, note) values ('00000000-0000-0000-0000-00000000000a', 'staff only');
+-- An expired rate-limit window for user a1: the first hit in a new window must delete it.
+insert into public.rate_hits (key, window_start, count)
+  values ('documents:00000000-0000-0000-0000-0000000000a1', now() - interval '1 hour', 5);
 
 -- ---------- As a signed-in user of tenant A ----------
 set local role authenticated;
@@ -49,6 +52,12 @@ select throws_ok(
      values ('00000000-0000-0000-0000-00000000000a', 'one too many', '00000000-0000-0000-0000-0000000000a1') $$,
   'P0001', 'rate limit exceeded', 'database-level rate limit holds even if the API is bypassed');
 
+-- The generic rate-limit function takes caller-chosen arguments: browser roles must not reach it.
+select throws_ok($$ select app.hit_rate_limit('documents', 1000000, 0) $$, '42501', null,
+  'authenticated cannot call the generic rate-limit function');
+select throws_ok($$ select app.hit_rate_limit('attacker_scope_' || g, 1, 60) from generate_series(1, 3) g $$, '42501', null,
+  'authenticated cannot mint rate-limit rows under arbitrary scopes');
+
 -- An empty claims string must deny, not error.
 set local request.jwt.claims = '';
 select is((select count(*)::int from public.documents), 0, 'empty JWT claims see nothing and do not error');
@@ -77,6 +86,26 @@ select ok((select count(*) from public.audit_log where action = 'document.create
 select ok(not exists (select 1 from public.rate_hits where key like '%00000000-0000-0000-0000-0000000000b1%'),
   'a user can only consume their own rate-limit quota');
 select ok(not has_function_privilege('authenticated', 'app.purge_rate_hits(interval)', 'execute'), 'only the server can purge rate-limit data');
+select ok(not has_function_privilege('authenticated', 'app.hit_rate_limit(text,int,int)', 'execute')
+  and not has_function_privilege('anon', 'app.hit_rate_limit(text,int,int)', 'execute'),
+  'only the owner can execute the generic rate-limit function');
+select ok(has_function_privilege('authenticated', 'app.hit_documents_rate_limit()', 'execute')
+  and not has_function_privilege('anon', 'app.hit_documents_rate_limit()', 'execute'),
+  'authenticated reaches the rate limit only through the argument-free documents wrapper');
+
+-- Argument validation (as the owner, who can still call the generic function).
+select throws_ok($$ select app.hit_rate_limit('documents', 20, 0) $$, '22023', null, 'rate limit rejects a zero window');
+select throws_ok($$ select app.hit_rate_limit('documents', 20, -60) $$, '22023', null, 'rate limit rejects a negative window');
+select throws_ok($$ select app.hit_rate_limit('documents', 20, 86401) $$, '22023', null, 'rate limit rejects a window longer than a day');
+select throws_ok($$ select app.hit_rate_limit('documents', 0, 60) $$, '22023', null, 'rate limit rejects a non-positive max');
+select throws_ok($$ select app.hit_rate_limit('documents', 100001, 60) $$, '22023', null, 'rate limit rejects an oversized max');
+select throws_ok($$ select app.hit_rate_limit('not_a_scope', 20, 60) $$, '22023', 'unknown rate limit scope', 'rate limit rejects a scope outside the server allow-list');
+select throws_ok($$ select app.hit_rate_limit(null, 20, 60) $$, '22023', null, 'rate limit rejects a null scope');
+select ok(not exists (select 1 from public.rate_hits where key not like 'documents:%'), 'rejected rate-limit calls create no rows');
+select ok(not exists (select 1 from public.rate_hits
+                      where key = 'documents:00000000-0000-0000-0000-0000000000a1' and window_start < now() - interval '30 minutes')
+  and exists (select 1 from public.rate_hits where key = 'documents:00000000-0000-0000-0000-0000000000a1'),
+  'a new rate-limit window deletes the caller''s expired windows');
 
 
 -- ---------- Grants audit: data-driven, so a future table, column, sequence or function is covered too ----------
@@ -125,7 +154,7 @@ select is((
 
 select ok(not has_schema_privilege('anon', 'app', 'usage'), 'anon cannot even see the app schema');
 
--- EXECUTE: anon may call nothing (empty allow-list); authenticated only the three helpers policies need.
+-- EXECUTE: anon may call nothing (empty allow-list); authenticated only the helpers policies and triggers need.
 select is((
   select coalesce(array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text), '{}')
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -137,7 +166,7 @@ select is((
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'app') and has_function_privilege('authenticated', p.oid, 'execute')
     and p.oid <> all (array['app.uid()'::regprocedure::oid, 'app.is_member(uuid)'::regprocedure::oid,
-                            'app.hit_rate_limit(text,int,int)'::regprocedure::oid])),
+                            'app.hit_documents_rate_limit()'::regprocedure::oid])),
   '{}'::text[], 'authenticated can execute only the allow-listed functions');
 
 -- A pinned search_path must also be a safe one: never a schema a caller can create objects in.

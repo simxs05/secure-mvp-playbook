@@ -440,6 +440,29 @@
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool resolves the host and refuses private, loopback, link-local or metadata answers" },
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "dohResolve asks Cloudflare DNS-over-HTTPS for A and AAAA records with accept: application/dns-json" }
       ]
+    },
+    {
+      "id": "SEC-035",
+      "title": "Browser roles reach the database rate limit only through argument-free wrappers; the generic function is owner-only, validates its arguments and cleans up expired windows",
+      "rationale": "A SECURITY DEFINER rate-limit function callable over RPC with caller-chosen scope, quota and window lets any signed-in user raise errors at will (a zero window divides by zero) and fill the rate_hits table with unbounded rows under made-up scopes. Server-defined quotas behind narrow wrappers, argument checks and per-key cleanup keep the limit useful without turning it into a denial-of-service tool.",
+      "severity": "high",
+      "asvs": ["2.4.1", "8.2.1"],
+      "evidence": [
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated cannot call the generic rate-limit function" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated cannot mint rate-limit rows under arbitrary scopes" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "only the owner can execute the generic rate-limit function" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "authenticated reaches the rate limit only through the argument-free documents wrapper" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a zero window" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a negative window" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a window longer than a day" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a non-positive max" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects an oversized max" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a scope outside the server allow-list" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rate limit rejects a null scope" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "rejected rate-limit calls create no rows" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "a new rate-limit window deletes the caller's expired windows" },
+        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "database-level rate limit holds even if the API is bypassed" }
+      ]
     }
   ]
 }

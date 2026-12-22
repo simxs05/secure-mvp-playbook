@@ -10,9 +10,9 @@ A migration and a pgTAP test suite that show the [chapter 15](../../docs/15-supa
 | Null-safe JWT parsing (empty claims deny, never error) | `app.uid()` |
 | `security_invoker` views | `v_documents` |
 | Least-privilege grants (no TRUNCATE/TRIGGER/REFERENCES for browser roles) | end of the migration |
-| Database-level rate limit that holds even if the API is bypassed | `app.hit_rate_limit()` + trigger |
+| Database-level rate limit that holds even if the API is bypassed | trigger calling `app.hit_documents_rate_limit()` (no arguments, quota fixed on the server); the generic `app.hit_rate_limit()` is owner-only, rejects bad windows, quotas and unknown scopes, and deletes the caller's expired windows |
 | Append-only audit trail written by triggers | `audit_log` |
-| 30 assertions: isolation, spoofing, rate limit, a data-driven grants audit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
+| 43 assertions: isolation, spoofing, rate limit, a data-driven grants audit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
 
 ```bash
 supabase db start   # needs Docker
