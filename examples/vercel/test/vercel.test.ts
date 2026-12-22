@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { isAuthorizedCron } from "../lib/cron-auth";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { cronAuthResponse, isAuthorizedCron } from "../lib/cron-auth";
 import { classify, safeNext, unauthenticatedResponse } from "../lib/route-policy";
-import { buildCsp, SECURITY_HEADERS } from "../lib/security-headers";
+import { buildCsp, nonceRequestHeaders, SECURITY_HEADERS } from "../lib/security-headers";
 import { featureEnabled, leakedPublicSecrets, requireServerEnv } from "../lib/env";
 
 const SECRET = "x".repeat(40);
@@ -15,6 +16,19 @@ describe("cron auth", () => {
     expect(isAuthorizedCron(cronReq("Bearer "), "")).toBe(false);
   });
   it("refuses weak secrets", () => expect(isAuthorizedCron(cronReq("Bearer short"), "short")).toBe(false));
+  it("a missing or too-short CRON_SECRET fails loudly with the reason, not a silent 401", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const secret of [undefined, "short"]) {
+      const res = cronAuthResponse(cronReq(`Bearer ${secret}`), secret)!;
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe("cron_misconfigured");
+    }
+    expect(err).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(err.mock.calls)).not.toContain('"short"'); // the reason, never the value
+    err.mockRestore();
+    expect(cronAuthResponse(cronReq("Bearer nope"), SECRET)!.status).toBe(401);
+    expect(cronAuthResponse(cronReq(`Bearer ${SECRET}`), SECRET)).toBeNull();
+  });
 });
 
 describe("route policy", () => {
@@ -52,6 +66,19 @@ describe("headers and CSP", () => {
     expect(csp).toContain("connect-src 'self' https://proj.supabase.co wss://proj.supabase.co");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+  it("middleware forwards the CSP on the request headers with the same nonce, where Next.js reads it", () => {
+    const incoming = new Headers({ cookie: "a=b", "content-security-policy": "script-src 'nonce-attacker'", "x-nonce": "attacker" });
+    const csp = buildCsp("n0nce", "proj.supabase.co");
+    const fwd = nonceRequestHeaders(incoming, "n0nce", csp);
+    expect(fwd.get("x-nonce")).toBe("n0nce");
+    expect(fwd.get("content-security-policy")).toBe(csp);
+    expect(fwd.get("content-security-policy")).toContain("'nonce-n0nce'");
+    expect(fwd.get("cookie")).toBe("a=b"); // everything else passes through
+    // And middleware.ts actually uses it for the forwarded request (Next isn't installed in this example).
+    const mw = readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
+    expect(mw).toMatch(/NextResponse\.next\(\{\s*request:\s*\{\s*headers:\s*nonceRequestHeaders\(req\.headers, nonce, csp\)/);
+    expect(mw).toMatch(/res\.headers\.set\("Content-Security-Policy", csp\)/);
   });
 });
 

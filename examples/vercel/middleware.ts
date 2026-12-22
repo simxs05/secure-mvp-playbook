@@ -1,6 +1,6 @@
 // Next.js middleware (named proxy.ts on Next 16+). Kept framework-light so the logic is unit-tested in lib/.
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp } from "./lib/security-headers";
+import { buildCsp, nonceRequestHeaders } from "./lib/security-headers";
 import { classify, unauthenticatedResponse } from "./lib/route-policy";
 
 export function middleware(req: NextRequest) {
@@ -13,8 +13,10 @@ export function middleware(req: NextRequest) {
   }
 
   const nonce = btoa(crypto.randomUUID());
-  const res = NextResponse.next({ request: { headers: new Headers({ ...Object.fromEntries(req.headers), "x-nonce": nonce }) } });
-  res.headers.set("Content-Security-Policy", buildCsp(nonce, process.env.DB_HOST ?? "db.example.com"));
+  const csp = buildCsp(nonce, process.env.DB_HOST ?? "db.example.com");
+  // The CSP goes on the forwarded REQUEST too: that is where Next.js reads the nonce for its own scripts.
+  const res = NextResponse.next({ request: { headers: nonceRequestHeaders(req.headers, nonce, csp) } });
+  res.headers.set("Content-Security-Policy", csp);
   return res;
 }
 

@@ -144,3 +144,39 @@ test("Reject all and Accept all are equally prominent and visible without scroll
   assert.ok(reject.width >= 44 && reject.height >= 44, "large enough to tap");
   await context.close();
 });
+
+test("withdrawing also removes a cookie the tag set on the parent domain (www.example.com -> example.com)", async () => {
+  // Served from https://www.example.com through Playwright routing (no network), like a real site whose
+  // analytics tag sets _demo_id with Domain=example.com (Google Analytics' cookie_domain "auto" does this).
+  const context = await browser.newContext();
+  await context.route("https://www.example.com/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const name = path === "/" ? "index.html" : path.slice(1);
+    if (!["index.html", "consent.js", "main.js", "consent.css"].includes(name)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ contentType: TYPES[name.slice(name.lastIndexOf("."))], body: file(name) });
+  });
+  await context.route("https://analytics.example.com/**", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: 'document.cookie = "_demo_id=abc; domain=example.com; path=/; max-age=86400"; window.__analyticsLoaded = true;' }),
+  );
+  await context.route("https://ads.example.net/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+  const page = await context.newPage();
+  await page.goto("https://www.example.com/", { waitUntil: "load" });
+  await page.click("#consent-accept");
+  await page.waitForFunction(() => window.__analyticsLoaded === true);
+  const before = (await context.cookies()).filter((c) => c.name === "_demo_id");
+  assert.deepEqual(before.map((c) => c.domain), [".example.com"], "the tag set its cookie on the parent domain");
+
+  await page.click("#consent-settings-link");
+  await Promise.all([page.waitForEvent("load"), page.click("#consent-reject")]);
+  assert.deepEqual((await context.cookies()).filter((c) => c.name === "_demo_id"), [], "parent-domain cookie removed on withdrawal");
+  await context.close();
+});
+
+test("cookieDomains lists the host and each parent, never a bare top-level label", async () => {
+  const { cookieDomains } = await import("../consent.js");
+  assert.deepEqual(cookieDomains("www.shop.example.co.uk"), ["www.shop.example.co.uk", "shop.example.co.uk", "example.co.uk", "co.uk"]);
+  assert.deepEqual(cookieDomains("localhost"), []);
+  assert.deepEqual(cookieDomains("127.0.0.1"), ["127.0.0.1"]);
+  assert.deepEqual(cookieDomains("www.example.com", "example.com"), ["www.example.com", "example.com"]);
+  assert.deepEqual(cookieDomains("app.example.com", "tracking.example.org"), ["app.example.com", "example.com", "tracking.example.org"]);
+});
