@@ -97,7 +97,7 @@ A hit writes `honeypot.hit` to the audit chain (path without query string, metho
 
 **The fix.** Treat `Sec-GPC: 1` as "no optional cookies, no sale or sharing, no targeted ads", server side, before anything is set.
 
-**In the code.** [`src/gpc.ts`](../examples/worker/src/gpc.ts). The example Worker sets no analytics cookies, so it shows the pattern: every HTML response goes through `applyPrivacySignals(req, res)`. With GPC on, only cookies in `NECESSARY_COOKIES` (the session cookie) survive, and the response says so with `X-Privacy: gpc-honored` and `Vary: Sec-GPC`.
+**In the code.** [`src/gpc.ts`](../examples/worker/src/gpc.ts). The example Worker sets no analytics cookies, so it shows the pattern: every HTML response goes through `applyPrivacySignals(req, res)`. With GPC on, only cookies in `NECESSARY_COOKIES` (the session cookie) survive, and the response says so with `X-Privacy: gpc-honored`. `Vary: Sec-GPC` is set on both versions, with and without the signal: a cache that stored the cookie-setting version without `Vary` would serve it to GPC users.
 
 ```ts
 if (gpcOptOut(req)) { /* don't load the ad pixel, don't send the conversion event, don't set _analytics */ }

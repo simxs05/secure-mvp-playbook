@@ -35,3 +35,49 @@ export async function purgeRateLimits(db: D1Database, olderThanS: number, nowS =
   const res = await db.prepare("DELETE FROM rate_limits WHERE window < ?1").bind(nowS - olderThanS).run();
   return res.meta.changes ?? 0;
 }
+
+/** Expands an IPv6 address to 8 groups of 4 hex digits. Returns null if it isn't one. */
+function expandIpv6(raw: string): string[] | null {
+  let h = raw.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  if (v4) {
+    const n = v4.slice(1).map(Number);
+    if (n.some((x) => x > 255)) return null;
+    h = h.slice(0, v4.index) + ((n[0] << 8) | n[1]).toString(16) + ":" + ((n[2] << 8) | n[3]).toString(16);
+  }
+  const halves = h.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...Array(fill).fill("0"), ...tail];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => g.padStart(4, "0"));
+}
+
+/**
+ * The rate-limit bucket for a client address. IPv4: the address. IPv6: its /64 prefix, because one
+ * customer (a home router, a phone, a cloud VM) usually gets a whole /64 and can pick a new address in it
+ * for every request; keying on the full address would give an attacker 2^64 fresh buckets.
+ */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const g = expandIpv6(ip);
+  return g ? `${g.slice(0, 4).join(":")}::/64` : ip.toLowerCase();
+}
+
+/**
+ * The rate-limit bucket for an email address: lower-cased, with any "+tag" removed from the local part
+ * (and, for Gmail, the dots that Gmail ignores), so victim+1@x and victim+2@x count as one inbox.
+ * Only for counting: store and mail the address exactly as given. Hash the result before using it in a key.
+ */
+export function emailBucket(email: string): string {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at < 1) return e;
+  const local = e.slice(0, at).split("+")[0] || e.slice(0, at);
+  const domain = e.slice(at + 1).replace(/\.$/, "");
+  if (domain === "gmail.com" || domain === "googlemail.com") return `${local.replace(/\./g, "")}@gmail.com`;
+  return `${local}@${domain}`;
+}

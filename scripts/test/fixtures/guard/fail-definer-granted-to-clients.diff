@@ -1,0 +1,21 @@
+diff --git a/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql b/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
+--- a/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
++++ b/examples/supabase/supabase/migrations/20270102000000_rate_limit.sql
+@@ -0,0 +1,12 @@
++create or replace function public.hit_rate_limit(p_key text, p_limit int)
++returns boolean
++language plpgsql
++security definer
++set search_path = ''
++as $$
++begin
++  insert into public.rate_limits (key, count) values (p_key, 1) on conflict (key) do update set count = public.rate_limits.count + 1;
++  return true;
++end;
++$$;
++grant execute on function public.hit_rate_limit(text, int) to authenticated;
+diff --git a/examples/supabase/supabase/migrations/20270102000001_more.sql b/examples/supabase/supabase/migrations/20270102000001_more.sql
+--- a/examples/supabase/supabase/migrations/20270102000001_more.sql
++++ b/examples/supabase/supabase/migrations/20270102000001_more.sql
+@@ -0,0 +1 @@
++grant execute on all functions in schema public to authenticated;

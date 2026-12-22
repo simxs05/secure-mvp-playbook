@@ -18,8 +18,11 @@ export function gpcOptOut(req: Request): boolean {
 }
 
 export function applyPrivacySignals(req: Request, res: Response): Response {
-  if (!gpcOptOut(req)) return res;
   const headers = new Headers(res.headers);
+  // The response differs by this header, so caches must keep the two versions apart. Set on BOTH
+  // variants: a cache that stored the no-GPC version without Vary would serve its cookies to GPC users.
+  headers.append("Vary", "Sec-GPC");
+  if (!gpcOptOut(req)) return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   const cookies = res.headers.getSetCookie();
   headers.delete("Set-Cookie");
   for (const c of cookies) {
@@ -27,7 +30,5 @@ export function applyPrivacySignals(req: Request, res: Response): Response {
     if (NECESSARY_COOKIES.has(name)) headers.append("Set-Cookie", c);
   }
   headers.set("X-Privacy", "gpc-honored");
-  // The response differs by this header, so caches must keep the two versions apart.
-  headers.append("Vary", "Sec-GPC");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }

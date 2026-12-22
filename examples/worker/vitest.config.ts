@@ -16,6 +16,10 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
+            // Local-only values (wrangler.toml ships fail-closed production defaults; see .dev.vars.example).
+            MODE: "mock",
+            ALLOW_MOCK: "true",
+            APP_ORIGIN: "http://localhost:8787",
             WEBHOOK_SECRET: webhookSecret,
             DATA_KEK: dataKek,
             CANARY_API_KEY: canaryKey,

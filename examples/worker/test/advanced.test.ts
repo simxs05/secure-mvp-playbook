@@ -12,7 +12,7 @@ const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(OR
 const VALID_TOKEN = "a".repeat(43);
 
 beforeEach(async () => {
-  for (const t of ["audit_log", "user_keys", "csp_reports", "rate_limits"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["audit_log", "audit_checkpoint", "user_keys", "csp_reports", "rate_limits"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 describe("crypto-shredding", () => {
@@ -93,7 +93,7 @@ describe("tamper-evident audit log", () => {
 
   it("verifies an intact chain", async () => {
     await seed();
-    expect(await verifyAuditChain(env)).toEqual({ ok: true });
+    expect(await verifyAuditChain(env)).toMatchObject({ ok: true });
   });
 
   it("detects an edited row", async () => {
@@ -112,12 +112,12 @@ describe("tamper-evident audit log", () => {
   it("does not fork under concurrent appends", async () => {
     await Promise.all(Array.from({ length: 8 }, (_, i) => appendAudit(env, { actor: "w", action: `a${i}` })));
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log").first("n")).toBe(8);
-    expect(await verifyAuditChain(env)).toEqual({ ok: true });
+    expect(await verifyAuditChain(env)).toMatchObject({ ok: true });
   });
 
   it("verifies across pages", async () => {
     await seed();
-    expect(await verifyAuditChain(env, 2)).toEqual({ ok: true });
+    expect(await verifyAuditChain(env, 2)).toMatchObject({ ok: true });
   });
 });
 
@@ -141,7 +141,7 @@ describe("honeytokens", () => {
     expect(row!.ip).not.toContain("203.0.113.7");
     expect(row!.detail).toContain('"path":"/.env"');
     expect(row!.detail).not.toContain("secret-in-query");
-    expect(await verifyAuditChain(env)).toEqual({ ok: true });
+    expect(await verifyAuditChain(env)).toMatchObject({ ok: true });
   });
 
   it("caps logging for a noisy scanner", async () => {
@@ -187,6 +187,8 @@ describe("Global Privacy Control", () => {
     const res = applyPrivacySignals(req, withCookies());
     expect(res.headers.getSetCookie()).toHaveLength(2);
     expect(res.headers.get("X-Privacy")).toBeNull();
+    // Vary on BOTH variants: a cache holding this cookie-setting version must not serve it to a GPC user.
+    expect(res.headers.get("Vary")).toContain("Sec-GPC");
   });
 
   it("is applied to the Worker's HTML pages", async () => {

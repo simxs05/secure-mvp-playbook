@@ -2,9 +2,10 @@ import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sha256Hex } from "../src/crypto";
 import { readSession, ABSOLUTE_MS, IDLE_MS } from "../src/session";
-import { rateLimit } from "../src/rate-limit";
+import { emailBucket, ipBucket, rateLimit } from "../src/rate-limit";
 import { reserveBudget } from "../src/cost-cap";
 import worker from "../src/index";
+import * as entry from "../src/index";
 
 const ORIGIN = "http://localhost:8787";
 const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
@@ -19,7 +20,7 @@ const postForm = (path: string, data: Record<string, string>) =>
   call(path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(data).toString() });
 
 beforeEach(async () => {
-  for (const t of ["subscribers", "outbox", "rate_limits", "sessions", "magic_links", "admins", "audit_log", "webhook_events", "spend"])
+  for (const t of ["subscribers", "outbox", "rate_limits", "sessions", "magic_links", "admins", "audit_log", "audit_checkpoint", "webhook_events", "spend", "error_counts", "alert_state"])
     await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
@@ -131,7 +132,120 @@ describe("suppression and scanners", () => {
 
   it("rejects oversized bodies before parsing", async () => {
     const res = await post("/api/subscribe", { email: "x@example.com", turnstile: "mock-pass", pad: "a".repeat(5000) });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(413);
+  });
+});
+
+/** A body of `totalBytes` with no Content-Length (chunked), counting how much the Worker pulled. */
+function countingStream(totalBytes: number, chunk = 64 * 1024) {
+  let pulled = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (pulled >= totalBytes) return c.close();
+      const n = Math.min(chunk, totalBytes - pulled);
+      pulled += n;
+      c.enqueue(new Uint8Array(n).fill(0x61));
+    },
+  });
+  return { stream, pulled: () => pulled };
+}
+
+describe("hostile bodies and keys", () => {
+  it("stops reading a chunked body without Content-Length past the cap on every unauthenticated endpoint", async () => {
+    for (const path of ["/api/subscribe", "/api/confirm", "/api/admin/magic-link", "/api/admin/verify", "/api/webhooks/email"]) {
+      const { stream, pulled } = countingStream(20 * 1024 * 1024);
+      const req = new Request(ORIGIN + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: stream, duplex: "half" } as RequestInit);
+      const res = await worker.fetch(req, env);
+      expect([path, res.status]).toEqual([path, 413]);
+      expect(pulled()).toBeLessThan(1024 * 1024); // the cap is 4 KB (256 KB for the webhook), never the 20 MB
+    }
+  });
+
+  it("answers 400, not 500, when a JSON field is an object instead of a string", async () => {
+    for (const [path, body] of [
+      ["/api/subscribe", { email: { toString: 1 }, turnstile: "mock-pass" }],
+      ["/api/subscribe", { email: "a@example.com", turnstile: { toString: 1 } }],
+      ["/api/admin/magic-link", { email: { toString: 1 }, turnstile: "mock-pass" }],
+      ["/api/confirm", { token: { toString: 1 } }],
+      ["/api/admin/verify", { token: ["x"] }],
+    ] as const) {
+      const res = await post(path, body, { "CF-Connecting-IP": "9.9.9.9" });
+      expect([path, res.status]).toEqual([path, 400]);
+    }
+    // Nothing reached the error-spike counter: an unauthenticated client can't trigger the alert this way.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM error_counts").first("n")).toBe(0);
+  });
+
+  it("keys the per-IP limit on the IPv6 /64, so rotating addresses inside it doesn't help", async () => {
+    expect(ipBucket("2001:db8:1:1::1")).toBe(ipBucket("2001:db8:1:1:ffff:ffff:ffff:ffff"));
+    expect(ipBucket("2001:db8:1:1::1")).not.toBe(ipBucket("2001:db8:1:2::1"));
+    expect(ipBucket("203.0.113.7")).toBe("203.0.113.7");
+    const statuses = [];
+    for (let i = 1; i <= 6; i++) {
+      const res = await post("/api/subscribe", { email: `v6-${i}@example.com`, turnstile: "mock-pass" }, { "CF-Connecting-IP": `2001:db8:1:1::${i.toString(16)}` });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
+  });
+
+  it("keys the per-email limit on the inbox, so +tags don't multiply the mails one person gets", async () => {
+    expect(emailBucket("Victim+1@Example.com")).toBe(emailBucket("victim+2@example.com"));
+    expect(emailBucket("v.i.ctim+x@gmail.com")).toBe(emailBucket("victim@googlemail.com"));
+    expect(emailBucket("a@example.com")).not.toBe(emailBucket("b@example.com"));
+    for (let i = 1; i <= 6; i++) {
+      await post("/api/subscribe", { email: `victim+${i}@example.com`, turnstile: "mock-pass" }, { "CF-Connecting-IP": `198.51.100.${i}` });
+    }
+    const mailed = await env.DB.prepare("SELECT COUNT(*) AS n FROM outbox WHERE to_addr LIKE 'victim+%@example.com'").first("n");
+    expect(mailed).toBe(3); // the per-email limit, however the address is tagged
+  });
+
+  it("never flips a suppressed address back to pending when a complaint lands between check and write", async () => {
+    await post("/api/subscribe", { email: "race@example.com", turnstile: "mock-pass" });
+    await env.DB.prepare("DELETE FROM outbox").run();
+    // A D1 wrapper that applies the complaint webhook's update right before the subscribe write runs.
+    const db = env.DB;
+    const racing = new Proxy(db, {
+      get(target, prop) {
+        if (prop !== "prepare") return Reflect.get(target, prop);
+        return (sql: string) => {
+          const stmt = target.prepare(sql);
+          if (!sql.includes("INSERT INTO subscribers")) return stmt;
+          return {
+            bind: (...args: unknown[]) => {
+              const bound = stmt.bind(...args);
+              return {
+                run: async () => {
+                  await target.prepare("UPDATE subscribers SET status = 'complained' WHERE email = 'race@example.com'").run();
+                  return bound.run();
+                },
+              };
+            },
+          };
+        };
+      },
+    });
+    const res = await worker.fetch(
+      new Request(ORIGIN + "/api/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "race@example.com", turnstile: "mock-pass" }) }),
+      { ...env, DB: racing },
+    );
+    expect(res.status).toBe(202);
+    expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'race@example.com'").first("status")).toBe("complained");
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM outbox").first("n")).toBe(0);
+  });
+
+  it("the Worker entry exports only handlers, or workerd refuses to start", () => {
+    // A named export such as `export const LIMIT = 1` makes a real deploy crash at startup ("Incorrect type
+    // for map entry"), which unit tests importing the module directly never notice.
+    expect(Object.keys(entry).filter((k) => k !== "default")).toEqual([]);
+  });
+
+  it("fails closed in live mode without an https APP_ORIGIN, so a bare deploy never runs half-configured", async () => {
+    for (const APP_ORIGIN of [undefined, "", "http://localhost:8787"]) {
+      const res = await worker.fetch(new Request(ORIGIN + "/healthz"), { ...env, MODE: "live", APP_ORIGIN } as never);
+      expect(res.status).toBe(503);
+    }
+    const ok = await worker.fetch(new Request(ORIGIN + "/healthz"), { ...env, MODE: "live", ALLOW_MOCK: undefined, APP_ORIGIN: "https://app.example.com" });
+    expect(ok.status).toBe(200);
   });
 });
 

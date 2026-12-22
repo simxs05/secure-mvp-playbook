@@ -28,3 +28,18 @@ export function buildCsp(nonce: string, dbHost: string): string {
     "upgrade-insecure-requests",
   ].join("; ");
 }
+
+/**
+ * The headers middleware forwards to the rest of the request (NextResponse.next({ request: { headers } })).
+ * Next.js reads the nonce for its own <script> tags from the REQUEST's Content-Security-Policy header
+ * (nextjs.org/docs/app/guides/content-security-policy, "How nonces work"): it parses the 'nonce-...' value
+ * during rendering. Forwarding only x-nonce leaves Next's framework and page scripts without a nonce, and
+ * with 'strict-dynamic' the browser then blocks them: the page never hydrates. So both are set, from the
+ * same nonce as the response header. A client-sent Content-Security-Policy or x-nonce is overwritten.
+ */
+export function nonceRequestHeaders(incoming: Headers, nonce: string, csp: string): Headers {
+  const headers = new Headers(incoming);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
+  return headers;
+}

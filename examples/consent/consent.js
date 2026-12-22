@@ -45,14 +45,40 @@ export function activateScripts(doc, allowed) {
   return n;
 }
 
-/** Expire cookies that a category's scripts set (listed in data-cookies="a b c" on its placeholder). */
+/**
+ * The Domain values a cookie visible on `hostname` may have been set with: the host itself and each parent
+ * domain (www.shop.example.co.uk -> shop.example.co.uk, example.co.uk, co.uk), never a bare top-level label.
+ * Analytics tags usually set their cookies on the parent domain (Google Analytics' cookie_domain "auto" puts
+ * _ga on example.com when the page is www.example.com), so deleting on the current host alone leaves them.
+ * A parent that is a public suffix (co.uk) is harmless to include: browsers refuse a Domain= of a public
+ * suffix, so that write does nothing. `extra` is a Domain to always include (data-cookie-domain).
+ */
+export function cookieDomains(hostname, extra = "") {
+  const out = [];
+  const host = String(hostname).toLowerCase().replace(/\.$/, "");
+  if (host && !/^[\d.]+$/.test(host) && !host.includes(":")) {
+    const labels = host.split(".");
+    for (let i = 0; i < labels.length - 1; i++) out.push(labels.slice(i).join("."));
+  } else if (host) out.push(host);
+  const add = String(extra).toLowerCase().replace(/^\./, "");
+  if (/^[a-z0-9.-]+$/.test(add) && !out.includes(add)) out.push(add);
+  return out;
+}
+
+/**
+ * Expire cookies that a category's scripts set (listed in data-cookies="a b c" on its placeholder).
+ * Each name is expired as a host-only cookie and on every domain from cookieDomains(), so a cookie set on
+ * the parent domain is removed too. Set data-cookie-domain="example.com" on the placeholder if a tag is
+ * configured with an explicit cookie domain. Cookies set with a path other than "/" need their own entry.
+ */
 export function clearCookies(doc, denied) {
   for (const ph of doc.querySelectorAll("script[data-consent][data-cookies]")) {
     if (denied[ph.dataset.consent] !== true) continue;
+    const domains = cookieDomains(doc.location.hostname, ph.dataset.cookieDomain ?? "");
     for (const name of ph.dataset.cookies.split(/\s+/).filter(Boolean)) {
       if (!/^[A-Za-z0-9_.-]+$/.test(name)) continue;
       doc.cookie = `${name}=; max-age=0; path=/`;
-      doc.cookie = `${name}=; max-age=0; path=/; domain=${doc.location.hostname}`;
+      for (const domain of domains) doc.cookie = `${name}=; max-age=0; path=/; domain=${domain}`;
     }
   }
 }

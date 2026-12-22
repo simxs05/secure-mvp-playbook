@@ -85,12 +85,18 @@ export async function readUploadBody(req: Request, maxBytes = MAX_UPLOAD_BYTES):
   return out;
 }
 
+/** Replaces lone UTF-16 surrogates with U+FFFD (what String.prototype.toWellFormed does), so encodeURIComponent can't throw. */
+export function wellFormed(s: string): string {
+  return s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+}
+
 /**
  * Content-Disposition with a safe ASCII fallback and an RFC 8187 `filename*` for the real name.
  * Quotes, backslashes, control characters and path separators can't survive into the header.
  */
 export function contentDisposition(originalName: string): string {
-  const base = (originalName.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 150) || "download";
+  // wellFormed after slice: a cut can split a surrogate pair, and a lone surrogate makes encodeURIComponent throw (a 500).
+  const base = wellFormed((String(originalName).split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 150)) || "download";
   const fallback = base.replace(/[^\x20-\x7e]/g, "_").replace(/["\\;]/g, "_");
   const encoded = encodeURIComponent(base).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;

@@ -37,6 +37,8 @@ const EXPECTED = {
   "fail-insecure-random.diff": ["insecure-random", "insecure-random", "insecure-random"],
   "fail-jwt-verify-weak.diff": ["jwt-verify-weak", "jwt-verify-weak", "jwt-verify-weak", "jwt-verify-weak"],
   "fail-tls-verify-disabled.diff": ["tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled", "tls-verify-disabled"],
+  "fail-definer-granted-to-clients.diff": ["definer-granted-to-clients", "definer-granted-to-clients"],
+  "fail-table-without-rls.diff": ["table-without-rls", "table-without-rls"],
 };
 
 describe("security-diff-guard", () => {

@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { verifyAuditChain } from "../src/audit-log";
 import worker from "../src/index";
 import { purgeRateLimits, rateLimit } from "../src/rate-limit";
-import { INVITE_GRACE_MS, PENDING_GRACE_MS, RETENTION_ACTION, RETENTION_ACTOR, RETENTION_CRON, runRetention } from "../src/retention";
+import { CSP_REPORT_MAX_AGE_MS, INVITE_GRACE_MS, PENDING_GRACE_MS, WEBHOOK_EVENT_MAX_AGE_MS, RETENTION_ACTION, RETENTION_ACTOR, RETENTION_CRON, runRetention } from "../src/retention";
 import { ABSOLUTE_MS, IDLE_MS } from "../src/session";
 
 const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 beforeEach(async () => {
-  for (const t of ["sessions", "magic_links", "subscribers", "invites", "rate_limits", "audit_log"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["sessions", "magic_links", "subscribers", "invites", "rate_limits", "audit_log", "audit_checkpoint", "csp_reports", "webhook_events", "used_approvals"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 const run = (sql: string, ...args: unknown[]) => env.DB.prepare(sql).bind(...args).run();
@@ -55,13 +55,19 @@ async function seed() {
   await rateLimit(env.DB, "honey:all", 500, 86_400, nowS); // live one-day window: must survive
   await rateLimit(env.DB, "sub:ip:2.2.2.2", 5, 600, nowS - 3 * 86_400); // old
   await rateLimit(env.DB, "magic:email:abc", 3, 3600, nowS - 3 * 86_400); // old
+
+  const csp = (at: number) => run("INSERT INTO csp_reports (day, at, directive, blocked, path, disposition) VALUES ('d', ?1, 'script-src', 'inline', '/', 'enforce')", at);
+  await csp(NOW - DAY); // recent: kept
+  await csp(NOW - CSP_REPORT_MAX_AGE_MS - 1); // old
+  await run("INSERT INTO webhook_events (id, received_at) VALUES ('evt_recent', ?1), ('evt_old', ?2)", NOW - DAY, NOW - WEBHOOK_EVENT_MAX_AGE_MS - 1);
+  await run("INSERT INTO used_approvals (jti, expires_at) VALUES ('live', ?1), ('expired', ?2)", NOW + 60_000, NOW - 1);
 }
 
 describe("retention job", () => {
   it("deletes only rows whose purpose has ended, and keeps the rest", async () => {
     await seed();
     const { deleted } = await runRetention(env, NOW);
-    expect(deleted).toEqual({ sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2 });
+    expect(deleted).toEqual({ sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1 });
     expect(await col("SELECT id_hash FROM sessions")).toEqual(["fresh"]);
     expect(await col("SELECT token_hash FROM magic_links")).toEqual(["live"]);
     expect((await col("SELECT email FROM subscribers ORDER BY email")).sort()).toEqual([
@@ -69,20 +75,24 @@ describe("retention job", () => {
     ]); // suppression records are never deleted
     expect((await col("SELECT id FROM invites")).sort()).toEqual(["inv-accepted-long-ago", "inv-expired-recently", "inv-open"]);
     expect((await col("SELECT key FROM rate_limits")).sort()).toEqual(["honey:all", "sub:ip:1.1.1.1"]);
+    // Tables that only ever grew: CSP reports, webhook ids and used approval ids are bounded by age now.
+    expect(await col("SELECT COUNT(*) FROM csp_reports")).toEqual([1]);
+    expect(await col("SELECT id FROM webhook_events")).toEqual(["evt_recent"]);
+    expect(await col("SELECT jti FROM used_approvals")).toEqual(["live"]);
   });
 
   it("writes one hash-chained audit entry per run with the counts, and nothing personal", async () => {
     await seed();
     await runRetention(env, NOW);
     const second = await runRetention(env, NOW); // nothing left to delete: still recorded
-    expect(second.deleted).toEqual({ sessions: 0, magic_links: 0, subscribers: 0, invites: 0, rate_limits: 0 });
+    expect(second.deleted).toEqual({ sessions: 0, magic_links: 0, subscribers: 0, invites: 0, rate_limits: 0, csp_reports: 0, webhook_events: 0, used_approvals: 0 });
 
     const { results } = await env.DB.prepare("SELECT actor, action, detail, ip, hash FROM audit_log ORDER BY id").all<Record<string, string | null>>();
     expect(results.map((r) => [r.actor, r.action])).toEqual([[RETENTION_ACTOR, RETENTION_ACTION], [RETENTION_ACTOR, RETENTION_ACTION]]);
-    expect(JSON.parse(results[0].detail ?? "")).toEqual({ deleted: { sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2 } });
+    expect(JSON.parse(results[0].detail ?? "")).toEqual({ deleted: { sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1 } });
     expect(results[1].hash).toBe(second.auditHash);
     expect(JSON.stringify(results)).not.toMatch(/@example\.com|1\.1\.1\.1|2\.2\.2\.2/);
-    expect(await verifyAuditChain(env)).toEqual({ ok: true });
+    expect(await verifyAuditChain(env)).toMatchObject({ ok: true });
 
     // The documented proof query returns the latest run.
     const proof = await env.DB.prepare(PROOF_SQL).first<{ detail: string; hash: string }>();

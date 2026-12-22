@@ -27,6 +27,9 @@ const DECOY_PATHS = new Set([
   "/api/internal/export",
 ]);
 
+/** Canary-key hits written to the audit log per day. Past it the alert still fires; the rows stop. */
+export const CANARY_DAILY_CAP = 1000;
+
 export function isHoneypotPath(pathname: string): boolean {
   const p = pathname.toLowerCase().replace(/\/+$/, "") || "/";
   return DECOY_PATHS.has(p) || p.startsWith("/wp-admin/");
@@ -54,10 +57,14 @@ export async function handleHoneypot(env: Env, req: Request, kind: "path" | "can
   const url = new URL(req.url);
   const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
   const ipHash = await keyedHash(env.IP_HASH_KEY, ip);
-  // A canary key hit is always serious; path hits are noisy, so they are capped.
+  // A canary key hit is always serious, so it always raises the alert (which has its own cooldown) and gets a
+  // higher cap; path hits are noisy, so they are capped harder. Both caps exist so a script replaying the
+  // key or a path millions of times can't grow the audit log (which is never pruned) without bound.
   const perIp = await rateLimit(env.DB, `honey:${ipHash ?? "nokey"}`, 3, 3600);
-  const global = await rateLimit(env.DB, "honey:all", 500, 86_400);
-  if (kind === "canary_key" || (perIp.allowed && global.allowed)) {
+  const global = await rateLimit(env.DB, kind === "canary_key" ? "honey:canary" : "honey:all", kind === "canary_key" ? CANARY_DAILY_CAP : 500, 86_400);
+  if (kind === "canary_key" && !global.allowed) {
+    await alert(env, "canary_key", { method: req.method, path: url.pathname.slice(0, 200) });
+  } else if (kind === "canary_key" || (perIp.allowed && global.allowed)) {
     await appendAudit(env, {
       actor: "anonymous",
       action: "honeypot.hit",

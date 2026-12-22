@@ -1,6 +1,14 @@
-# Copy to .dev.vars for local secrets (git-ignored). Only needed for MODE=live testing.
+# Local development only. Copy to .dev.vars (git-ignored): `cp .dev.vars.example .dev.vars`.
+# wrangler.toml ships production defaults (MODE = "live", no APP_ORIGIN), so a plain `wrangler deploy`
+# fails closed (503 "misconfigured") until you set APP_ORIGIN and the secrets. Mock mode exists only here.
+MODE=mock
+ALLOW_MOCK=true
+APP_ORIGIN=http://localhost:8787
+# Secrets for local runs: generate throwaway values, never reuse production ones.
+# Only TURNSTILE_SECRET and EMAIL_SEND_KEY are needed, and only for MODE=live testing.
 TURNSTILE_SECRET=
 EMAIL_SEND_KEY=
+# Webhook signing secret: whsec_ followed by `openssl rand -base64 24`.
 WEBHOOK_SECRET=
 # Crypto-shredding master key: generate with `openssl rand -base64 32`.
 DATA_KEK=

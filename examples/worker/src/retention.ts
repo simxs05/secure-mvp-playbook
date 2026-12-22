@@ -9,6 +9,10 @@
  *   invites       never accepted, and expired or revoked more than INVITE_GRACE_MS ago
  *                 (accepted invites stay: they record who added whom to a tenant)
  *   rate_limits   windows older than RATE_LIMIT_MAX_AGE_S (keys contain IPs and email hashes)
+ *   csp_reports   older than CSP_REPORT_MAX_AGE_MS (the daily cap bounds a day, this bounds the table)
+ *   webhook_events  ids older than WEBHOOK_EVENT_MAX_AGE_MS: far past any provider's retry schedule, and a
+ *                 replayed delivery that old already fails the signature timestamp check
+ *   used_approvals  single-use AI approval ids whose token has expired (a replay then fails on expiry)
  *
  * Every run appends one entry to the hash-chained audit log with the number of rows deleted per table
  * (counts only, never what was deleted). That entry is the proof that retention ran: see
@@ -28,6 +32,8 @@ export const PENDING_GRACE_MS = 5 * DAY_MS;
 export const INVITE_GRACE_MS = 30 * DAY_MS;
 /** Longer than the largest rate-limit window in use (one day), so no live window is ever deleted. */
 export const RATE_LIMIT_MAX_AGE_S = 2 * 24 * 60 * 60;
+export const CSP_REPORT_MAX_AGE_MS = 30 * DAY_MS;
+export const WEBHOOK_EVENT_MAX_AGE_MS = 30 * DAY_MS;
 
 export interface RetentionResult {
   sessions: number;
@@ -35,6 +41,9 @@ export interface RetentionResult {
   subscribers: number;
   invites: number;
   rate_limits: number;
+  csp_reports: number;
+  webhook_events: number;
+  used_approvals: number;
 }
 
 export async function runRetention(env: Env, now = Date.now()): Promise<{ deleted: RetentionResult; auditHash: string }> {
@@ -51,6 +60,9 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ delete
       now - INVITE_GRACE_MS,
     ),
     rate_limits: await purgeRateLimits(env.DB, RATE_LIMIT_MAX_AGE_S, Math.floor(now / 1000)),
+    csp_reports: await changes("DELETE FROM csp_reports WHERE at < ?1", now - CSP_REPORT_MAX_AGE_MS),
+    webhook_events: await changes("DELETE FROM webhook_events WHERE received_at < ?1", now - WEBHOOK_EVENT_MAX_AGE_MS),
+    used_approvals: await changes("DELETE FROM used_approvals WHERE expires_at < ?1", now),
   };
   // The proof: one tamper-evident entry per run, counts only.
   const auditHash = await appendAudit(env, { actor: RETENTION_ACTOR, action: RETENTION_ACTION, detail: { deleted } });

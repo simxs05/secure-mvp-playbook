@@ -20,6 +20,7 @@ API keys are long-lived passwords for programs. They end up in CI variables, Zap
 | Error messages reveal which keys exist | Unknown, wrong, malformed, revoked and expired keys all get the same 401 | Existing: *accepts the right key and rejects wrong, malformed and unknown keys alike*; *stops working once revoked or expired, and only its own tenant can revoke it* |
 | Over-powered keys | Scopes from an allowlist, checked per endpoint; a valid key without the scope gets 403 | Existing: *enforces scopes and refuses scopes outside the allowlist* |
 | Leaked key keeps working | One-click revoke; optional expiry | Existing: *stops working once revoked or expired, and only its own tenant can revoke it* |
+| A member (or a user of another tenant) mints or revokes the tenant's keys | `createApiKey` and `revokeApiKey` check the actor's role in `memberships`: admin or owner only, the same rule as invites | New: *only a tenant admin or owner can create or revoke a key* |
 | Tenant A revokes or uses tenant B's key | Keys belong to one tenant; revoke is scoped by tenant; every query the key makes is scoped by the key's tenant | Existing: *stops working once revoked or expired, and only its own tenant can revoke it* |
 | Leak goes unnoticed | `last_used_at` shown in the UI; failed attempts don't count as use | Existing: *records when a key was last used, at most once a minute* |
 | No trail of who created or revoked a key | Audit rows without the secret | Existing: *writes key creation and revocation to the audit log without the secret* |

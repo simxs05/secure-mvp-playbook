@@ -188,8 +188,9 @@
     }
   ],
   "notPersonal": [
-    { "store": "D1 csp_reports", "reason": "Trimmed to origin and path, no query strings, IPs or user agents (examples/worker/src/csp-report.ts)." },
-    { "store": "D1 spend, alert_state, error_counts, webhook_events", "reason": "Amounts, counters and provider event IDs only." },
+    { "store": "D1 csp_reports", "reason": "Trimmed to origin and path, no query strings, IPs or user agents (examples/worker/src/csp-report.ts). The daily retention job deletes rows older than 30 days." },
+    { "store": "D1 spend, alert_state, error_counts, webhook_events", "reason": "Amounts, counters and provider event IDs only. The retention job deletes webhook event IDs older than 30 days." },
+    { "store": "D1 used_approvals, audit_checkpoint", "reason": "Random approval-token IDs with their expiry (deleted by the retention job once expired), and the id and hash of the last verified audit row." },
     { "store": "D1 api_keys.name", "example": "worker", "table": "api_keys", "columns": ["name"], "reason": "A label the admin gives the key, such as 'CI deploy', not a person's name. The table's personal fields are listed under personalData." }
   ],
   "thirdPartyHosts": [

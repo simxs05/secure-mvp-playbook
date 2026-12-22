@@ -166,6 +166,60 @@ export function definerWithoutSearchPath(stmt, outside) {
   return /\bsecurity\s+definer\b/i.test(outside) && !/\bset\s+search_path\b/i.test(outside);
 }
 
+/** Strips quotes and an optional schema from a SQL name: "public"."f" -> { schema: "public", name: "f" }. */
+function sqlName(raw) {
+  const parts = raw.replace(/"/g, "").toLowerCase().split(".");
+  return parts.length > 1 ? { schema: parts[0], name: parts[1] } : { schema: null, name: parts[0] };
+}
+
+/** Names of functions the diff creates or alters as SECURITY DEFINER, across every SQL file in it. */
+export function definerFunctions(files) {
+  const out = new Set();
+  for (const f of files.filter((x) => isSql(x.path))) {
+    for (const s of sqlStatementsQuoted(f.added)) {
+      const m = s.outside.match(/^\s*(?:create(?:\s+or\s+replace)?|alter)\s+(?:function|procedure)\s+((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))?)/i);
+      if (m && /\bsecurity\s+definer\b/i.test(s.outside)) out.add(sqlName(m[1].replace(/\s+/g, "")).name);
+    }
+  }
+  return out;
+}
+
+/**
+ * GRANT EXECUTE on a SECURITY DEFINER function (created in the same diff) to anon, authenticated or PUBLIC.
+ * A definer function runs with its owner's rights, so granting it to clients turns it into an API that
+ * skips row level security: the class of bug where a rate-limit helper let anyone write any row.
+ */
+export function definerGrantedToClients(stmt, definers) {
+  const m = stmt.match(/^\s*grant\s+(?:execute|all(?:\s+privileges)?)\s+on\s+(function|procedure|routine|all\s+(?:functions|procedures|routines)\s+in\s+schema)\s+([\s\S]*?)\bto\s+([\s\S]*?)(?:\bwith\s+grant\s+option\b|\bgranted\s+by\b|;|$)/i);
+  if (!m) return false;
+  if (!m[3].split(",").some((g) => /^"?(?:anon|authenticated|public)"?$/i.test(g.trim()))) return false;
+  if (/^all\b/i.test(m[1])) return definers.size > 0;
+  return m[2].split(/,(?![^(]*\))/).some((t) => definers.has(sqlName(t.trim().replace(/\s*\([\s\S]*$/, "").replace(/\s+/g, "")).name));
+}
+
+/**
+ * CREATE TABLE in the public schema (explicit public., or unqualified in a Supabase migration) with no
+ * ALTER TABLE ... ENABLE ROW LEVEL SECURITY for it anywhere in the same diff. In Supabase every public
+ * table is reachable through the Data API with the anon key, so a table without RLS is world-readable.
+ */
+export function tablesWithoutRls(files) {
+  const enabled = new Set();
+  const created = [];
+  for (const f of files.filter((x) => isSql(x.path))) {
+    const supabase = /(^|\/)supabase\//.test(f.path);
+    for (const s of sqlStatementsQuoted(f.added)) {
+      const t = s.outside;
+      const en = t.match(/^\s*alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))?)\s+(?:enable|force)\s+row\s+level\s+security\b/i);
+      if (en) enabled.add(sqlName(en[1].replace(/\s+/g, "")).name);
+      const cr = t.match(/^\s*create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))?)/i);
+      if (!cr) continue;
+      const n = sqlName(cr[1].replace(/\s+/g, ""));
+      if (n.schema === "public" || (n.schema === null && supabase)) created.push({ file: f, stmt: s, name: n.name });
+    }
+  }
+  return created.filter((c) => !enabled.has(c.name));
+}
+
 /** Client-side files: Next.js pages, components and hooks, and any file whose added lines say "use client". */
 export const isClientPath = (p) =>
   isCode(p) && !isTest(p) && (/(^|\/)app\/(?:.*\/)?page\.[cm]?[jt]sx?$/.test(p) || /(^|\/)(?:components|hooks)\//.test(p));
@@ -300,6 +354,23 @@ export const RULES = [
     applies: isSql,
     description: "Creates a SECURITY DEFINER function without SET search_path, so callers can hijack the names it uses",
     scan: (file) => sqlStatementsQuoted(file.added).filter((s) => definerWithoutSearchPath(s.text, s.outside)),
+  },
+  {
+    id: "definer-granted-to-clients",
+    kind: "custom",
+    applies: isSql,
+    description: "GRANTs EXECUTE on a SECURITY DEFINER function from this change to anon, authenticated or PUBLIC (it then runs with the owner's rights for any client, skipping RLS)",
+    scan: (file, files) => {
+      const definers = definerFunctions(files);
+      return definers.size ? sqlStatementsQuoted(file.added).filter((s) => definerGrantedToClients(s.outside, definers)) : [];
+    },
+  },
+  {
+    id: "table-without-rls",
+    kind: "custom",
+    applies: isSql,
+    description: "Creates a table in the public schema without ENABLE ROW LEVEL SECURITY for it in the same change",
+    scan: (file, files) => tablesWithoutRls(files).filter((c) => c.file === file).map((c) => c.stmt),
   },
   {
     id: "service-role-in-client",
@@ -521,7 +592,7 @@ export function scanDiff(diffText) {
     for (const rule of RULES) {
       if (!rule.applies(file.path)) continue;
       if (rule.kind === "custom") {
-        for (const hit of rule.scan(file)) add(rule, file, hit.line, hit.text, hit.lines);
+        for (const hit of rule.scan(file, files)) add(rule, file, hit.line, hit.text, hit.lines);
       } else if (rule.kind.includes("sql") && isSql(file.path)) {
         for (const s of sqlStatements(file.added)) if (rule.test(s.text, file.path)) add(rule, file, s.line, s.text, s.lines);
       } else if (rule.kind.includes("line")) {

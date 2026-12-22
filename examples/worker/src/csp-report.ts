@@ -11,6 +11,7 @@
  * Accepts the older `application/csp-report` (report-uri) and the Reporting API
  * `application/reports+json` (report-to) formats.
  */
+import { readLimitedText as readLimited } from "./body";
 import type { Env } from "./env";
 
 export const MAX_REPORT_BYTES = 8 * 1024;
@@ -102,34 +103,6 @@ export async function storeCspReports(db: D1Database, records: CspRecord[], cap 
     stored += res.meta.changes;
   }
   return stored;
-}
-
-/**
- * Reads the body but stops as soon as it passes the limit. Content-Length can be missing (chunked
- * uploads) or wrong, so it is only a fast first check; this is the real one.
- */
-async function readLimited(req: Request, limit: number): Promise<string | null> {
-  if (!req.body) return "";
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(size);
-  let offset = 0;
-  for (const c of chunks) {
-    all.set(c, offset);
-    offset += c.byteLength;
-  }
-  return new TextDecoder().decode(all);
 }
 
 export async function handleCspReport(req: Request, env: Env): Promise<Response> {

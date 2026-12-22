@@ -11,8 +11,9 @@
  *     a hijacked model cannot copy a credential into a URL, an email or a search query.
  *  4. Side effects need a human: a tool with sideEffect: true runs only with an approval token that the
  *     server minted after the signed-in user approved this exact call (tool and arguments) in the UI.
- *     The token is an HMAC bound to tenant, user, tool, arguments and an expiry, so it cannot be reused
- *     for a different recipient or body.
+ *     The token is an HMAC bound to tenant, user, tool, arguments, an expiry and a random id (jti), so it
+ *     cannot be reused for a different recipient or body, and it is single use: the gate claims the jti
+ *     atomically through `consumeApproval` (d1ApprovalConsumer below) and refuses a token seen before.
  *  5. SSRF: URL arguments must be https on port 443, to a public host name (no IP literals in private,
  *     loopback, link-local or metadata ranges, no localhost or internal names), on an allowlist of hosts.
  *     With no allowlist the check fails closed, unless the clearly named dev-only opt-out
@@ -20,7 +21,9 @@
  *     DNS-over-HTTPS and refuses private, loopback, link-local or metadata answers. Redirects are never
  *     followed.
  *  6. Output: anything the model or a tool returns is escaped before it is rendered, and Markdown images
- *     are dropped so a reply cannot make the browser call an attacker's URL.
+ *     (inline, reference-style and their link definitions) are dropped so a reply cannot make the browser
+ *     call an attacker's URL. renderModelOutput's result is final HTML: never feed it, or the raw model
+ *     text, to a Markdown renderer, which would turn link definitions and autolinks back into requests.
  *
  * WebCrypto only and no runtime imports: this file also runs under plain Node for tests/adversarial.
  */
@@ -89,6 +92,12 @@ export interface GateContext {
   allowedHosts?: string[];
   /** Dev-only opt-out of the allowlist. Never set this in production; the address checks still apply. */
   allowAnyHostInDevelopment?: boolean;
+  /**
+   * Claims an approval's id (jti) exactly once, atomically. Returns true only for the first claim.
+   * Required to run any side-effect tool: without it every approval is refused (fail closed).
+   * Use d1ApprovalConsumer(env.DB) in a Worker.
+   */
+  consumeApproval?: (jti: string, expiresAt: number) => Promise<boolean>;
   now?: number;
 }
 
@@ -176,21 +185,47 @@ function ipv4Blocked(host: string): boolean {
   );
 }
 
+/** Expands an IPv6 address to its 8 16-bit groups. Returns null when it isn't one. */
+function ipv6Groups(raw: string): number[] | null {
+  let h = raw.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h.includes("%")) return null; // zone ids: never a public address
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  if (v4) {
+    const n = v4.slice(1).map(Number);
+    if (n.some((x) => x > 255)) return null;
+    h = h.slice(0, v4.index) + ((n[0] << 8) | n[1]).toString(16) + ":" + ((n[2] << 8) | n[3]).toString(16);
+  }
+  const halves = h.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...Array<string>(fill).fill("0"), ...tail];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+
+const v4From = (hi: number, lo: number): string => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
 function ipv6Blocked(raw: string): boolean {
-  const h = raw.toLowerCase().replace(/^\[|\]$/g, "");
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(h);
-  if (mapped) return ipv4Blocked(mapped[1]);
-  if (h.startsWith("::ffff:")) return true; // mapped IPv4 in hex form: refuse rather than decode
+  const g = ipv6Groups(raw);
+  if (!g) return true; // not parseable: fail closed
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = g;
+  const zeroTo = (n: number) => g.slice(0, n).every((x) => x === 0);
+  if (zeroTo(6)) return true; // ::/96: unspecified, loopback and deprecated IPv4-compatible (::a.b.c.d)
+  if (zeroTo(5) && g5 === 0xffff) return ipv4Blocked(v4From(g6, g7)); // IPv4-mapped ::ffff:a.b.c.d
+  if (zeroTo(4) && g4 === 0xffff && g5 === 0) return true; // IPv4-translated ::ffff:0:a.b.c.d
+  if (g0 === 0x64 && g1 === 0xff9b) return true; // NAT64 64:ff9b::/96 and 64:ff9b:1::/48, can map to any IPv4
+  if (g0 === 0x2002) return ipv4Blocked(v4From(g1, g2)); // 6to4 2002::/16 embeds an IPv4 address
+  if (g0 === 0x2001 && g1 === 0) return true; // Teredo 2001::/32 tunnels to an embedded IPv4 address
+  if (g0 === 0x2001 && g1 === 0xdb8) return true; // documentation
+  if (g0 === 0x100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // discard-only 100::/64
   return (
-    h === "::" || // unspecified
-    h === "::1" || // loopback
-    /^f[cd]/.test(h) || // unique local fc00::/7
-    /^fe[89a-f]/.test(h) || // link-local fe80::/10 and old site-local fec0::/10
-    h.includes(".") || // any other embedded IPv4 form
-    h.startsWith("ff") || // multicast
-    h.startsWith("64:ff9b:") || // NAT64, can map to any IPv4 address
-    h.startsWith("2001:db8:") || // documentation
-    h.startsWith("fd00:ec2::") // AWS IPv6 metadata endpoint (also inside fc00::/7)
+    (g0 & 0xfe00) === 0xfc00 || // unique local fc00::/7, including the AWS metadata endpoint fd00:ec2::254
+    (g0 & 0xffc0) === 0xfe80 || // link-local fe80::/10
+    (g0 & 0xffc0) === 0xfec0 || // old site-local fec0::/10
+    (g0 & 0xff00) === 0xff00 // multicast
   );
 }
 
@@ -287,7 +322,7 @@ export async function checkResolvedHost(host: string, resolver: Resolver = dohRe
 export async function fetchForTool(
   raw: string,
   opts: FetchPolicy & { maxBytes?: number; fetcher?: typeof fetch; resolver?: Resolver } = {},
-): Promise<{ ok: true; status: number; text: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; status: number; text: string; truncated: boolean } | { ok: false; error: string }> {
   const checked = checkFetchUrl(raw, opts);
   if (!checked.ok) return { ok: false, error: `ssrf_blocked: ${checked.reason}` };
   const resolved = await checkResolvedHost(checked.url.hostname.toLowerCase().replace(/\.$/, ""), opts.resolver);
@@ -295,9 +330,38 @@ export async function fetchForTool(
   const res = await (opts.fetcher ?? fetch)(checked.url.toString(), { redirect: "manual", headers: { accept: "text/html, text/plain" } });
   if (res.status >= 300 && res.status < 400) return { ok: false, error: "redirect_refused" };
   const max = opts.maxBytes ?? 256 * 1024;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  const text = new TextDecoder().decode(buf.subarray(0, max));
-  return { ok: true, status: res.status, text };
+  // Stream and stop at the cap: arrayBuffer() would buffer a hostile multi-gigabyte page before slicing it.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const room = max - size;
+      if (value.byteLength >= room) {
+        chunks.push(value.subarray(0, room));
+        size += room;
+        truncated = value.byteLength > room;
+        if (!truncated) {
+          const next = await reader.read();
+          truncated = !next.done;
+        }
+        if (truncated) await reader.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.byteLength;
+  }
+  return { ok: true, status: res.status, text: new TextDecoder().decode(buf), truncated };
 }
 
 // ---------- approval tokens ----------
@@ -327,8 +391,8 @@ function fromB64url(s: string): Uint8Array<ArrayBuffer> | null {
 const hmacKey = (secret: string): Promise<CryptoKey> =>
   crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-const approvalPayload = (ctx: { tenantId: string; userId: string }, tool: string, args: Record<string, unknown>, exp: number): Uint8Array<ArrayBuffer> =>
-  new TextEncoder().encode(canonical({ v: 1, tenantId: ctx.tenantId, userId: ctx.userId, tool, args, exp }));
+const approvalPayload = (ctx: { tenantId: string; userId: string }, tool: string, args: Record<string, unknown>, exp: number, jti: string): Uint8Array<ArrayBuffer> =>
+  new TextEncoder().encode(canonical({ v: 2, tenantId: ctx.tenantId, userId: ctx.userId, tool, args, exp, jti }));
 
 /**
  * Mints an approval token. Call it only from the handler of the user's own "Approve" click (session +
@@ -342,18 +406,45 @@ export async function mintApproval(
   now = Date.now(),
 ): Promise<string> {
   const exp = now + APPROVAL_TTL_MS;
-  const mac = await crypto.subtle.sign("HMAC", await hmacKey(secret), approvalPayload(ctx, tool, args, exp));
-  return `${exp}.${b64url(mac)}`;
+  const jti = b64url(crypto.getRandomValues(new Uint8Array(16)).buffer);
+  const mac = await crypto.subtle.sign("HMAC", await hmacKey(secret), approvalPayload(ctx, tool, args, exp, jti));
+  return `${exp}.${jti}.${b64url(mac)}`;
 }
 
-async function approvalValid(secret: string, token: string, ctx: GateContext, tool: string, args: Record<string, unknown>, now: number): Promise<boolean> {
-  const m = /^(\d{13,16})\.([A-Za-z0-9_-]{43})$/.exec(token);
-  if (!m) return false;
+/** Checks the MAC and expiry. Returns the token's id and expiry when valid, so the caller can claim it once. */
+async function approvalValid(
+  secret: string,
+  token: string,
+  ctx: GateContext,
+  tool: string,
+  args: Record<string, unknown>,
+  now: number,
+): Promise<{ jti: string; exp: number } | null> {
+  const m = /^(\d{13,16})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!m) return null;
   const exp = Number(m[1]);
-  if (!(now < exp)) return false;
-  const mac = fromB64url(m[2]);
-  if (!mac) return false;
-  return crypto.subtle.verify("HMAC", await hmacKey(secret), mac, approvalPayload(ctx, tool, args, exp));
+  if (!(now < exp)) return null;
+  const mac = fromB64url(m[3]);
+  if (!mac) return null;
+  const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), mac, approvalPayload(ctx, tool, args, exp, m[2]));
+  return ok ? { jti: m[2], exp } : null;
+}
+
+/** Minimal D1 surface used by d1ApprovalConsumer (so this file has no runtime imports). */
+interface ApprovalDb {
+  prepare(sql: string): { bind(...v: unknown[]): { run(): Promise<{ meta: { changes?: number } }> } };
+}
+
+/**
+ * Single-use claim for approval tokens, backed by the used_approvals table (migration 0006). The primary
+ * key makes the claim atomic: of two requests replaying the same token, exactly one inserts the row.
+ * The retention job deletes rows once their token has expired (a replay after that fails on expiry).
+ */
+export function d1ApprovalConsumer(db: ApprovalDb): (jti: string, expiresAt: number) => Promise<boolean> {
+  return async (jti, expiresAt) => {
+    const res = await db.prepare("INSERT INTO used_approvals (jti, expires_at) VALUES (?1, ?2) ON CONFLICT (jti) DO NOTHING").bind(jti, expiresAt).run();
+    return res.meta.changes === 1;
+  };
 }
 
 /**
@@ -378,9 +469,11 @@ export async function gateToolCall(call: unknown, ctx: GateContext): Promise<Gat
   }
   if (def.sideEffect) {
     if (!ctx.approval) return { ok: false, error: "approval_required" };
-    if (!ctx.approvalKey || !(await approvalValid(ctx.approvalKey, ctx.approval, ctx, tool, a, ctx.now ?? Date.now()))) {
-      return { ok: false, error: "approval_invalid" };
-    }
+    // Fail closed: without a single-use store an approval could be replayed until it expires.
+    if (!ctx.approvalKey || !ctx.consumeApproval) return { ok: false, error: "approval_invalid" };
+    const valid = await approvalValid(ctx.approvalKey, ctx.approval, ctx, tool, a, ctx.now ?? Date.now());
+    // Claimed last, after every other check, so a rejected call never burns the user's approval.
+    if (!valid || !(await ctx.consumeApproval(valid.jti, valid.exp))) return { ok: false, error: "approval_invalid" };
   }
   return { ok: true, tool, args: a, sideEffect: def.sideEffect };
 }
@@ -392,12 +485,27 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/** Alt text with up to two levels of nested brackets: ![a[b[c]]](url). */
+const ALT = String.raw`\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]`;
+const INLINE_IMAGE = new RegExp(String.raw`!${ALT}\((?:[^()]|\([^()]*\))*\)`, "g");
+const REFERENCE_IMAGE = new RegExp(String.raw`!${ALT}(?:\[[^\]]*\])?`, "g");
+/** Link reference definitions: `[label]: url "title"` on a line of its own (up to 3 spaces of indent). */
+const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]:[^\n]*$/gm;
+
 /**
- * Turns model or tool output into safe HTML: Markdown images are removed (a reply must not make the
- * browser load an attacker's URL with data in the query string), then everything is escaped, then line
- * breaks become <br>. No HTML from the model survives as markup.
+ * Turns model or tool output into safe HTML. Markdown images are removed in every form (inline
+ * `![a](u)`, nested alt text `![a[b]](u)`, reference style `![a][r]` / `![a][]` / `![a]`) and link
+ * reference definitions (`[r]: https://...`) are removed too, so a reply can't make the browser load an
+ * attacker's URL with data in the query string. Then everything is escaped and line breaks become <br>.
+ * No HTML from the model survives as markup.
+ *
+ * The guarantee holds only for this function's output used as HTML as it is. Never pass the result, or
+ * the model's raw text, through a Markdown renderer: autolinks and definitions would become requests again.
  */
 export function renderModelOutput(text: string): string {
-  const noImages = String(text).replace(/!\[[^\]]*\]\([^)]*\)/g, "[image removed]");
+  const noImages = String(text)
+    .replace(REFERENCE_DEFINITION, "[link definition removed]")
+    .replace(INLINE_IMAGE, "[image removed]")
+    .replace(REFERENCE_IMAGE, "[image removed]");
   return escapeHtml(noImages).replace(/\r?\n/g, "<br>");
 }

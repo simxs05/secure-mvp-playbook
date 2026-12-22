@@ -551,8 +551,8 @@
     {
       "id": "tool-approval-not-bound-to-args",
       "file": "src/ai-tools.ts",
-      "search": "canonical({ v: 1, tenantId: ctx.tenantId, userId: ctx.userId, tool, args, exp })",
-      "replace": "canonical({ v: 1, tenantId: ctx.tenantId, userId: ctx.userId, tool, exp })",
+      "search": "canonical({ v: 2, tenantId: ctx.tenantId, userId: ctx.userId, tool, args, exp, jti })",
+      "replace": "canonical({ v: 2, tenantId: ctx.tenantId, userId: ctx.userId, tool, exp, jti })",
       "why": "An approval for one recipient and body could be replayed for any other arguments."
     },
     {
@@ -603,6 +603,41 @@
       "search": "  return escapeHtml(noImages).replace(",
       "replace": "  return noImages.replace(",
       "why": "Model output containing HTML would render as markup (XSS)."
+    },
+    {
+      "id": "body-cap-not-enforced-while-streaming",
+      "file": "src/body.ts",
+      "search": "    if (size > limit) {",
+      "replace": "    if (false) {",
+      "why": "A chunked body without Content-Length would be read whole before the size check: an unauthenticated request could make the Worker buffer megabytes (memory and CPU exhaustion)."
+    },
+    {
+      "id": "approval-replay-allowed",
+      "file": "src/ai-tools.ts",
+      "search": "if (!valid || !(await ctx.consumeApproval(valid.jti, valid.exp))) return",
+      "replace": "if (!valid) return",
+      "why": "An approved side-effect call (an email, a payment) could be replayed with the same token until it expires."
+    },
+    {
+      "id": "api-key-role-check-removed",
+      "file": "src/api-keys.ts",
+      "search": "  if (!(await canManageKeys(env.DB, input.tenantId, input.createdBy))) return { ok: false, error: \"forbidden\" };",
+      "replace": "",
+      "why": "Any member, or anyone who knows a tenant id, could mint a long-lived key that acts for the whole tenant."
+    },
+    {
+      "id": "rate-limit-ipv6-full-address",
+      "file": "src/rate-limit.ts",
+      "search": "  return g ? `${g.slice(0, 4).join(\":\")}::/64` : ip.toLowerCase();",
+      "replace": "  return ip;",
+      "why": "Keyed on the full IPv6 address, one client rotating through its /64 gets a fresh per-IP bucket for every request."
+    },
+    {
+      "id": "subscribe-suppression-race",
+      "file": "src/index.ts",
+      "search": "WHERE subscribers.status NOT IN (",
+      "replace": "WHERE 1 = 1 OR subscribers.status NOT IN (",
+      "why": "An active, complained or bounced address would be flipped back to pending and mailed again."
     }
   ]
 }
