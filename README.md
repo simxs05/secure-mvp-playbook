@@ -131,6 +131,7 @@ flowchart LR
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
 | ⊕ | [Privacy laws beyond GDPR: UK, California, Brazil, India, Canada, Switzerland](docs/privacy-jurisdictions.md) · [Privacy-by-default provider settings](docs/privacy-by-default-providers.md) · [Generated data-flow and record of processing](docs/privacy-generated/) |
+| ⊕ | [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) |
 | ⊕ | [Further reading](docs/further-reading.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Disclosure: no affiliation with any product named](DISCLOSURE.md) · [Changelog](CHANGELOG.md) |
 | ⊕ | [Operations: secret inventory, rotation and restore runbooks, monthly checklist](docs/operations.md) |
 | ⊕ | [OWASP ASVS 5.0 mapping](docs/asvs-mapping.md) |

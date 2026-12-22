@@ -6,6 +6,10 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+First tagged release: 28 chapters, ASVS 5.0 mapping, security gates, mutation testing, platform checks, existing-app audit, privacy tooling, cookie-consent reference and 491 tests. Also added: issue templates, [ROADMAP.md](ROADMAP.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### Added
 
 - Chapter 09, [AI features](docs/09-ai-features.md), rewritten to the depth of chapter 23 for the product side: threats mapped to the OWASP Top 10 for LLM Applications 2025, prompt injection (direct and indirect), output handling, RAG tenant isolation, tool-call permissions, PII minimisation, provider retention and training terms, cost limits, evals, logging and human approval, each with the test that proves it.
