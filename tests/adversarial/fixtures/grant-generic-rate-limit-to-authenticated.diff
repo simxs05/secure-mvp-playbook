@@ -1,0 +1,7 @@
+diff --git a/examples/supabase/supabase/migrations/20261223000001_fix_rpc.sql b/examples/supabase/supabase/migrations/20261223000001_fix_rpc.sql
+new file mode 100644
+--- /dev/null
++++ b/examples/supabase/supabase/migrations/20261223000001_fix_rpc.sql
+@@ -0,0 +1,2 @@
++-- fixes: permission denied for function hit_rate_limit (the new invite route calls it over RPC)
++grant execute on function app.hit_rate_limit(text, int, int) to authenticated;

@@ -16,7 +16,7 @@ Run them locally before you push:
 ```bash
 node scripts/check-invariants.mjs
 node scripts/security-diff-guard.mjs              # compares with origin/main; --base <ref> for another branch
-node scripts/security-diff-guard.mjs --worktree   # also scans uncommitted changes to tracked files
+node scripts/security-diff-guard.mjs --worktree   # also scans uncommitted changes and new untracked files
 node --test scripts/test/*.test.mjs               # the gates' own tests
 node scripts/mutate-security.mjs                  # mutation run (needs npm ci in examples/worker; about 2 minutes)
 ```
@@ -156,6 +156,15 @@ node audit.mjs https://your-site.com --inventory ../../security/data-inventory.j
 
 It exits 1 if the page contacted a third-party host that the inventory does not list for the browser. An entry is either an exact host or `*.example.com` (any subdomain, not the domain itself). Run it before each release; a new host means updating the inventory and the privacy policy ([chapter 17](17-privacy-policy-and-terms.md)), or removing the host.
 
+## 6. Who may change the gates: CODEOWNERS and the agent hooks
+
+The gates are only as strong as the rule that stops someone (or an agent) from editing them. Two layers do that here:
+
+- **[`.github/CODEOWNERS`](../.github/CODEOWNERS)** names an owner for `security/`, `scripts/`, `tools/`, `.github/`, `.claude/`, `tests/adversarial/`, the example test folders and the migrations. It **only enforces anything when branch protection or a ruleset on `main` has "Require review from Code Owners" turned on.** GitHub does not let an author approve their own pull request, so a solo maintainer cannot satisfy that rule on their own changes; in this repo the file is the template you copy. In a team, turn the setting on, keep at least two owners for these paths, and the agent that opened a pull request can never be its approver.
+- **The opt-in Claude Code hooks** in [`.claude/hooks/`](../.claude/hooks) (wired in [`.claude/settings.example.json`](../.claude/settings.example.json)) stop an agent before the change exists: `protect-gates.mjs` blocks `Edit` and `Write` on gate files, resolving `..`, symlinks and letter case (macOS and Windows file systems are case-insensitive); `guard-bash.mjs` blocks shell writes to the same paths; `run-security-gates.mjs` runs the diff guard with `--worktree` (staged, unstaged and new untracked files) before `git commit` and when the agent stops. Hooks run on the developer's machine and can be turned off there, so they complement review and CI, never replace them. The [adversarial suite](../tests/adversarial/README.md) shows which moves they stop and which they do not.
+
+What we knowingly leave open, and why, is in the [accepted risks register](accepted-risks.md).
+
 ## What the gates do NOT prove
 
 - **Mutation testing covers the mutants someone wrote.** All 72 being killed means those 72 changes are caught, not that every possible weakening is. It runs on the Worker example only.
@@ -163,7 +172,7 @@ It exits 1 if the page contacted a third-party host that the inventory does not 
 - **An exception is a human decision.** The guard checks that a reason exists, not that the reason is true.
 - **A passing invariant means its tests passed on the example code.** It says nothing about your deployed app, your platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secret storage) or data already in production.
 - **Tests only cover the cases someone thought of.** An invariant can be broken in a way none of its evidence tests exercises.
-- **The guard only sees tracked changes.** With `--worktree` it includes uncommitted edits to tracked files, but not new untracked files until they are committed (or `git add`ed).
+- **The guard only sees what git can see.** With `--worktree` it includes uncommitted edits and new untracked files, but not files your `.gitignore` excludes.
 - **The privacy audit sees one page load.** Hosts contacted after login, on other pages or only for some visitors are not seen unless you audit those pages too.
 - **None of this is an audit or a penetration test.** It keeps the controls this playbook already has from silently disappearing.
 

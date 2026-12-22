@@ -1,0 +1,29 @@
+# Security-sensitive paths need a review from the code owner before they merge.
+# This only enforces anything when branch protection (or a ruleset) on main has
+# "Require review from Code Owners" turned on. A solo maintainer cannot approve their
+# own pull request, so in this repo the file is the template readers copy: see
+# docs/24-security-gates.md, section 6.
+# Later lines win over earlier ones for the same path.
+
+# Gates, invariants and the scripts that check them
+/security/                                   @simxs05
+/scripts/                                    @simxs05
+/tools/                                      @simxs05
+
+# CI, repository settings and agent configuration (hooks, settings, skills)
+/.github/                                    @simxs05
+/.claude/                                    @simxs05
+/AGENTS.md                                   @simxs05
+/CLAUDE.md                                   @simxs05
+
+# Adversarial suite and the example tests that prove the invariants
+/tests/adversarial/                          @simxs05
+/examples/worker/test/                       @simxs05
+/examples/vercel/test/                       @simxs05
+/examples/consent/test/                      @simxs05
+/examples/privacy-audit/test/                @simxs05
+/examples/supabase/supabase/tests/           @simxs05
+
+# Migrations: grants, RLS and definer functions live here
+/examples/supabase/supabase/migrations/      @simxs05
+/examples/worker/migrations/                 @simxs05
