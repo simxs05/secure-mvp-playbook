@@ -60,6 +60,16 @@ Use the [outline](../templates/privacy-policy.md). For each table and each integ
 
 Implement deletion as a scheduled job, not a promise.
 
+### Why the suppression list survives an unsubscribe
+
+Deleting someone who unsubscribed sounds like the privacy-friendly choice, but it is the mistake: once the address is gone, nothing stops a re-import, a list purchase or a second sign-up form from mailing them again. The ICO gives exactly this example and says to suppress rather than delete ([Respect people's preferences](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/direct-marketing-guidance/respect-peoples-preferences/)).
+
+- **Purpose.** One purpose only: never send marketing to this person again. The suppression record is not a marketing list, and you must not use it for anything else (no analytics, no lookalike audiences, no "win-back" mail).
+- **Lawful basis.** After an objection to direct marketing the data "shall no longer be processed for such purposes" ([GDPR Art. 21(2) and (3)](https://eur-lex.europa.eu/eli/reg/2016/679/oj)), and email marketing to individuals needs prior consent under the ePrivacy rules (Directive 2002/58/EC, Art. 13; PECR regulation 22 in the UK). Keeping a minimal record is how you honour both. The ICO's view is that the basis for that minimal record is likely legal obligation, **Art. 6(1)(c)**, and that the erasure right would not normally reach it (Art. 17(3)(b)). In the EU, Art. 6(1)(c) needs an obligation in EU or member-state law; where your regulator does not accept the GDPR's own objection right as that obligation, rely on **legitimate interests, Art. 6(1)(f)**: the person's own interest in not being mailed again outweighs the small intrusion of keeping one hashed value. Record which one you use in the record of processing and the privacy policy.
+- **What to keep.** The minimum: a hash of the normalised address (for example SHA-256 of the lower-cased, trimmed email, or an HMAC with a secret key if you worry about dictionary attacks on known addresses), the suppression reason (unsubscribed, complained, bounced) and the date. No name, no history, no other fields. The [Worker example](../examples/worker) keeps the plain address with a `status` column instead, because it also needs to show the subscriber state; hashing on unsubscribe is the stricter version, so do that in your own app if you can.
+- **Telling people.** Say in the privacy policy that an unsubscribe leaves a suppression record, why, and that an erasure request removes everything else but keeps that record so the request itself keeps working.
+- **Retention review.** Suppression records have no fixed end date, because the obligation does not expire while you still send marketing. Review the list once a year: if you stop email marketing altogether, delete it; drop hard-bounce entries for domains that no longer exist if that is your only reason to keep them; and check that nothing but the send path reads the table. Note the review date in the data inventory.
+
 ### Don't publish your security tuning
 
 Describe what you protect and that you use reasonable measures. Don't list exact rate limits, bot rules or the name of every security vendor on a public page.
