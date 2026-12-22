@@ -4,10 +4,10 @@ on:
     paths:
       - "examples/worker/src/**"
       - "examples/worker/test/**"
-      - "examples/worker/package-lock.json"
       - "scripts/mutate-security.mjs"
       - "scripts/security-mutants.json"
       - ".github/workflows/mutation.yml"
+  # Dependency-only PRs (lockfile) skip this; the weekly run still covers them.
   schedule:
     - cron: "17 4 * * 1" # weekly, Monday 04:17 UTC
   workflow_dispatch:
