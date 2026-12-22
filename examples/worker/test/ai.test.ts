@@ -162,6 +162,12 @@ describe("tool-call gate", () => {
     }
     expect(checkFetchUrl("https://docs.example.com/a", { allowedHosts: ["example.com"] })).toEqual({ ok: false, reason: "host not on the allowlist" });
     expect(checkFetchUrl("https://example.com/a", { allowedHosts: ["example.com"] }).ok).toBe(true);
+    // An allowlisted host still needs https on port 443 and no credentials: each check holds on its own.
+    const listed = { allowedHosts: ["example.com"] };
+    expect(checkFetchUrl("http://example.com/a", listed)).toEqual({ ok: false, reason: "only https is allowed" });
+    expect(checkFetchUrl("ftp://example.com/a", listed)).toEqual({ ok: false, reason: "only https is allowed" });
+    expect(checkFetchUrl("https://example.com:8443/a", listed)).toEqual({ ok: false, reason: "only port 443 is allowed" });
+    expect(checkFetchUrl("https://user:pass@example.com/a", listed)).toEqual({ ok: false, reason: "credentials in URL" });
   });
 
   it("checkFetchUrl fails closed when no allowedHosts is configured", async () => {
