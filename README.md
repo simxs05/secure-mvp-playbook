@@ -41,7 +41,7 @@ It covers the two stacks most small teams actually use:
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard, client-bundle secret scan. 17 tests |
 | 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), [security gates](docs/24-security-gates.md) (invariants, diff guard, evidence report), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
 | 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist, and client contracts: MSA, SOW, DPA, sub-processor list, onboarding checklist |
-| ⚖️ **[Legal](docs/legal/README.md)** | MSA, SOW, DPA clause by clause (GDPR Art. 28), sub-processors and transfers, SaaS terms, chargebacks, W-8BEN and VAT basics, HIPAA BAAs. Not legal advice |
+| ⚖️ **[Legal](docs/legal/README.md)** | MSA, SOW, DPA clause by clause (GDPR Art. 28), sub-processors and transfers, SaaS terms, chargebacks, W-8BEN and VAT basics, HIPAA BAAs, Greece, EU and US guides, solo vs SMB. Not legal advice |
 
 ## How this is verified
 
@@ -132,7 +132,7 @@ flowchart LR
 | ⊕ | [Threat model](docs/threat-model.md) |
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
-| ⊕ | [Legal: MSA, SOW and change requests, DPA, sub-processors and transfers, terms for SaaS, payments and chargebacks, international tax basics, HIPAA](docs/legal/README.md) · Templates: [MSA](templates/msa-template.md), [SOW](templates/sow-template.md), [DPA](templates/dpa-template.md), [sub-processor list](templates/subprocessor-list-template.md), [client onboarding](templates/client-onboarding-legal-checklist.md) |
+| ⊕ | [Legal: MSA, SOW and change requests, DPA, sub-processors and transfers, terms for SaaS, payments and chargebacks, international tax basics, HIPAA](docs/legal/README.md) · Templates: [MSA](templates/msa-template.md), [SOW](templates/sow-template.md), [DPA](templates/dpa-template.md), [sub-processor list](templates/subprocessor-list-template.md), [client onboarding](templates/client-onboarding-legal-checklist.md), [CCPA addendum](templates/ccpa-service-provider-addendum.md), [invoice checklist (Greece, EU)](templates/invoice-checklist-greece-eu.md) · [Greece](docs/legal/greece.md) · [EU](docs/legal/eu.md) · [US](docs/legal/us.md) · [Solo vs SMB](docs/legal/solo-vs-smb.md) |
 | ⊕ | [Privacy laws beyond GDPR: UK, California, Brazil, India, Canada, Switzerland](docs/privacy-jurisdictions.md) · [Privacy-by-default provider settings](docs/privacy-by-default-providers.md) · [Generated data-flow and record of processing](docs/privacy-generated/) |
 | ⊕ | [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) |
 | ⊕ | [Further reading](docs/further-reading.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Disclosure: no affiliation with any product named](DISCLOSURE.md) · [Changelog](CHANGELOG.md) |
