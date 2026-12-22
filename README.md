@@ -163,7 +163,7 @@ No coding agent? Paste the prompts from [`prompts/`](prompts/README.md) into Cha
 | What | Where |
 |---|---|
 | Rules for every agent | [`AGENTS.md`](AGENTS.md) (Codex and Copilot read it; Claude Code via [`CLAUDE.md`](CLAUDE.md)) |
-| 10 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response |
+| 11 Claude Code skills | [`.claude/skills/`](.claude/skills): secure-scaffold, threat-model, feature-to-threat-tests, tenant-isolation-audit, ai-feature-security, privacy-review, security-diff-review, dependency-upgrade, pre-release-gate, incident-response, secure-existing-app |
 | Cursor rules | [`.cursor/rules/`](.cursor/rules) |
 | Copilot instructions | [`.github/copilot-instructions.md`](.github/copilot-instructions.md), [`.github/instructions/`](.github/instructions) |
 | Hooks (opt-in) | [`.claude/settings.example.json`](.claude/settings.example.json), [`.claude/hooks/`](.claude/hooks) |
