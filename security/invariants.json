@@ -355,7 +355,8 @@
       "asvs": ["13.4.2", "15.2.3", "13.2.3"],
       "evidence": [
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "refuses to run in mock mode unless mock mode is explicitly allowed" },
-        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "fails closed in live mode without an https APP_ORIGIN, so a bare deploy never runs half-configured" }
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "fails closed in live mode without an https APP_ORIGIN, so a bare deploy never runs half-configured" },
+        { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "the Worker entry exports only handlers, or workerd refuses to start" }
       ]
     },
     {

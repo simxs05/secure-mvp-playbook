@@ -45,8 +45,9 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
 const MAGIC_TTL_MS = 10 * 60 * 1000; // ASVS 5.0 6.5.5: out-of-band sign-in requests live at most 10 minutes
 const MAX_BODY = 4096;
-/** Webhook bodies are larger (a provider event with headers and tags) but still bounded before the signature check. */
-export const MAX_WEBHOOK_BODY = 256 * 1024;
+/** Webhook bodies are larger (a provider event with headers and tags) but still bounded before the signature check.
+ *  Not exported: every named export of the Worker entry must be a handler, or workerd refuses to start. */
+const MAX_WEBHOOK_BODY = 256 * 1024;
 /** Statuses that must never receive mail again, whatever anyone submits. */
 const SUPPRESSED = new Set(["active", "complained", "bounced"]);
 

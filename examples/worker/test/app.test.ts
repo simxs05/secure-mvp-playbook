@@ -5,6 +5,7 @@ import { readSession, ABSOLUTE_MS, IDLE_MS } from "../src/session";
 import { emailBucket, ipBucket, rateLimit } from "../src/rate-limit";
 import { reserveBudget } from "../src/cost-cap";
 import worker from "../src/index";
+import * as entry from "../src/index";
 
 const ORIGIN = "http://localhost:8787";
 const call = (path: string, init: RequestInit = {}) => SELF.fetch(new Request(ORIGIN + path, init));
@@ -230,6 +231,12 @@ describe("hostile bodies and keys", () => {
     expect(res.status).toBe(202);
     expect(await env.DB.prepare("SELECT status FROM subscribers WHERE email = 'race@example.com'").first("status")).toBe("complained");
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM outbox").first("n")).toBe(0);
+  });
+
+  it("the Worker entry exports only handlers, or workerd refuses to start", () => {
+    // A named export such as `export const LIMIT = 1` makes a real deploy crash at startup ("Incorrect type
+    // for map entry"), which unit tests importing the module directly never notice.
+    expect(Object.keys(entry).filter((k) => k !== "default")).toEqual([]);
   });
 
   it("fails closed in live mode without an https APP_ORIGIN, so a bare deploy never runs half-configured", async () => {
