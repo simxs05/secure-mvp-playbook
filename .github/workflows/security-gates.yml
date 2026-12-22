@@ -77,7 +77,7 @@ jobs:
           npx playwright install --with-deps chromium
           node --test --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/privacy-audit.tap" \
-            test/audit.test.mjs test/inventory.test.mjs
+            test/audit.test.mjs test/inventory.test.mjs test/multipage.test.mjs test/login.test.mjs
       - name: Build security evidence
         run: >-
           node scripts/security-evidence.mjs
