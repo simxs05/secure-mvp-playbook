@@ -1,0 +1,26 @@
+name: Bug or wrong advice
+description: Something in a chapter, example or tool is wrong, outdated or broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security vulnerability in the examples? Please do not file it here. Use private vulnerability reporting (see SECURITY.md)."
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: File, chapter or tool (e.g. docs/08-webhooks.md, tools/audit).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: What it says or does, and what it should say or do. Link a primary source if the advice is outdated.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce (for code)
+      description: Commands, versions, output.

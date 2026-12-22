@@ -6,6 +6,10 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+First tagged release: 28 chapters, ASVS 5.0 mapping, security gates, mutation testing, platform checks, existing-app audit, privacy tooling, cookie-consent reference and 491 tests. Also added: issue templates, [ROADMAP.md](ROADMAP.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### Added
 
 - Chapter 27, [supply chain](docs/27-supply-chain.md): lockfiles and integrity, actions pinned by SHA, Dependabot grouping and cooldown, install scripts, SBOMs, attestations and how to verify them, and what is still not covered.
