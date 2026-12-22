@@ -8,6 +8,10 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ### Added
 
+- Chapter 29, [legal contracts for builders](docs/29-legal-contracts-for-builders.md), and a new [`docs/legal/`](docs/legal/README.md) area: MSA, SOW and change requests, DPA mapped to GDPR Art. 28(3) clause by clause, sub-processors and international transfers (SCCs 2021/914 modules, UK IDTA and Addendum, EU-US DPF and its pending appeal), terms for SaaS, payments and chargebacks (Stripe dispute mechanics, 3D Secure, Visa CE 3.0), international tax basics (W-8BEN vs W-8BEN-E vs W-9, EU VAT reverse charge and OSS) and HIPAA (when a BAA is needed, which vendors sign one and on which plans). Every claim checked against primary sources in December 2026; not legal or tax advice.
+- Templates: [`msa-template.md`](templates/msa-template.md), [`sow-template.md`](templates/sow-template.md) with a change order, [`dpa-template.md`](templates/dpa-template.md) with per-service annexes, [`subprocessor-list-template.md`](templates/subprocessor-list-template.md), [`client-onboarding-legal-checklist.md`](templates/client-onboarding-legal-checklist.md). [`dpa-checklist.md`](templates/dpa-checklist.md) now covers the infringing-instruction duty, breach deadlines counted from awareness, and vendors' DPA links.
+- Chapter 20: n8n hosting options compared (n8n Cloud, managed hosts, PaaS, DIY VPS) with dated prices, the Sustainable Use License and what agencies may sell, sizing and disk, task runners, recent n8n advisories, structured output parsers, Supabase pgvector traps in low-code RAG, Google OAuth scopes and Apps Script webhooks, Telegram secret tokens, agent tool auth, the HTTP Request node, and scraping (RFC 9309, privacy regulators' guidance).
+- Chapter 09, section 3: pointers to the low-code RAG traps and chunk-level deletion.
 - Chapter 09, [AI features](docs/09-ai-features.md), rewritten to the depth of chapter 23 for the product side: threats mapped to the OWASP Top 10 for LLM Applications 2025, prompt injection (direct and indirect), output handling, RAG tenant isolation, tool-call permissions, PII minimisation, provider retention and training terms, cost limits, evals, logging and human approval, each with the test that proves it.
 - `examples/worker/src/rag.ts` and migration `0005_ai.sql`: retrieval bound to the session tenant in the SQL; a tenant id in the request is ignored. `examples/worker/src/ai-tools.ts`: tool allowlist, strict argument schemas, secret check, HMAC approval tokens bound to the exact call, SSRF checks, redirects refused, escaped output. 11 tests in `test/ai.test.ts`.
 - Invariants SEC-032 (RAG tenant binding), SEC-033 (tool allowlist and approval), SEC-034 (SSRF block); 12 new security mutants, all killed.
@@ -27,6 +31,7 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ### Fixed
 
+- Chapter 20: execution pruning, environment access and excluded nodes described with n8n's current defaults.
 - README said 10 Claude Code skills; there are 11. Template placeholder links that pointed at a missing file `link`.
 
 ## [1.0.0] - 2026-12-22

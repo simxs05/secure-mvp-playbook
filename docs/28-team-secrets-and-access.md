@@ -404,4 +404,4 @@ Note on rotation: NIST's "no periodic changes" applies to **human passwords**. M
 
 ---
 
-[Contents](../README.md#contents)
+[Contents](../README.md#contents) · [Legal contracts for builders →](29-legal-contracts-for-builders.md)
