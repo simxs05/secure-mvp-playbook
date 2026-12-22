@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 export const LIMITS = [
   "A pass means the named tests ran and passed in this run. It does not prove the invariant holds in a deployed app, only in the example code under test.",
   "Tests check the cases someone thought of. An invariant can be broken in a way no evidence test covers.",
-  "Suites with no results in this run are unknown, never pass. pgTAP (supabase) runs in test.yml, not in this job, so invariants that cite it are unknown here unless its TAP output is passed in.",
+  "Suites with no results in this run are unknown, never pass. pgTAP (supabase) results come from the pgtap job in security-gates.yml as a TAP artifact; if that job failed to produce it, the database invariants are unknown, not pass.",
   "TAP results are matched by test title within a suite, not by file, because TAP does not name the file.",
   "The diff guard and this report look for known patterns. They do not replace code review, the threat model or a penetration test.",
   "Platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secrets) are not covered by this report; tools/platform-check verifies them against the live APIs (docs/25-platform-and-runtime-checks.md).",

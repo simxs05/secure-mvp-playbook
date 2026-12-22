@@ -4,7 +4,7 @@
   "suites": {
     "worker": { "runner": "vitest", "dir": "examples/worker", "ci": "test.yml job examples; security-gates.yml job evidence" },
     "vercel": { "runner": "vitest", "dir": "examples/vercel", "ci": "test.yml job vercel; security-gates.yml job evidence" },
-    "supabase": { "runner": "pgtap", "dir": "examples/supabase", "ci": "test.yml job supabase" },
+    "supabase": { "runner": "pgtap", "dir": "examples/supabase", "ci": "test.yml job supabase; security-gates.yml job pgtap (TAP into the evidence job)" },
     "privacy-audit": { "runner": "node-test", "dir": "examples/privacy-audit", "ci": "test.yml job privacy-audit; security-gates.yml job evidence" }
   },
   "invariants": [

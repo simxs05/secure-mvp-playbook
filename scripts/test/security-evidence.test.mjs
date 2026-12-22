@@ -110,3 +110,30 @@ test("markdown escapes backslashes before pipes in titles, so a title cannot bre
   assert.ok(row.includes("a\\\\\\|b"), row);
   assert.equal(row.split(/(?<!\\)\|/).length, 7, row);
 });
+
+test("pgTAP output captured with psql turns database invariants into pass or fail; a missing TAP file keeps them unknown", () => {
+  const dir = mkdtempSync(join(tmpdir(), "evidence-pgtap-"));
+  tmp.push(dir);
+  const inv = join(dir, "inv.json");
+  writeFileSync(inv, JSON.stringify({ suites: doc.suites, invariants: [doc.invariants[2], { id: "SEC-008", title: "DB fails", severity: "high", asvs: [], evidence: [{ suite: "db", file: "ex/db/tests/t.sql", test: "tenant A cannot read tenant B" }] }] }));
+  // What `psql -X -q -t -A -f security.test.sql` prints for a pgTAP file: plan, ok lines, diagnostics.
+  const tap = ["1..2", "ok 1 - rls on", "not ok 2 - tenant A cannot read tenant B", "# Failed test 2: \"tenant A cannot read tenant B\"", "#          got: 1", "#     expected: 0", "# Looks like you failed 1 test of 2", ""].join("\n");
+  writeFileSync(join(dir, "db.tap"), tap);
+  const out = join(dir, "e.json");
+  const md = join(dir, "e.md");
+  const quiet = [console.log, console.error];
+  console.log = console.error = () => {};
+  try {
+    const base = ["--root", dir, "--invariants", inv, "--out", out, "--md", md, "--sha", "x"];
+    assert.equal(main([...base, "--tap", `db=${join(dir, "db.tap")}`, "--fail-on-fail"]), 1, "a failing pgTAP assertion fails the report");
+    let report = JSON.parse(readFileSync(out, "utf8"));
+    assert.deepEqual(Object.fromEntries(report.invariants.map((i) => [i.id, i.status])), { "SEC-003": "pass", "SEC-008": "fail" });
+    // The pgtap job did not run or its artifact is missing: never pass, only unknown.
+    assert.equal(main([...base, "--tap", `db=${join(dir, "missing.tap")}`, "--fail-on-fail"]), 0);
+    report = JSON.parse(readFileSync(out, "utf8"));
+    assert.deepEqual(Object.fromEntries(report.invariants.map((i) => [i.id, i.status])), { "SEC-003": "unknown", "SEC-008": "unknown" });
+    assert.ok(report.inputProblems.some((p) => p.includes("missing.tap")));
+  } finally {
+    [console.log, console.error] = quiet;
+  }
+});
