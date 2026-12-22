@@ -111,7 +111,7 @@ export function checkReadme(root) {
     const n = JSON.parse(readFileSync(invPath, "utf8")).invariants?.length ?? 0;
     const claims = [...text.matchAll(/\b(\d+)\s+\[?invariants\b/gi)];
     if (claims.length === 0) errors.push('README.md: no "N invariants" claim found');
-    for (const m of claims) if (Number(m[1]) !== n) errors.push(`README.md:${lineOf(text, m.index)}: says "${m[0].replace("[", "")}" but security/invariants.json has ${n}`);
+    for (const m of claims) if (Number(m[1]) !== n) errors.push(`README.md:${lineOf(text, m.index)}: says "${m[0].replaceAll("[", "")}" but security/invariants.json has ${n}`);
   }
 
   const mutPath = join(root, "scripts", "security-mutants.json");
