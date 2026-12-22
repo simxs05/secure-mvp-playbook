@@ -11,15 +11,18 @@
  *  - recordServerError(env)    counts 5xx per minute in D1 and raises "error_spike" when the last five
  *                              minutes pass ERROR_SPIKE_THRESHOLD.
  *  - healthCheck(db)           {ok, db} and nothing else: no version, no stack, no error text.
- *  - runScheduledChecks(env)   cron job: verifies the audit hash chain and alerts if it is broken.
+ *  - runScheduledChecks(env)   cron job: verifies the audit hash chain (new rows every 30 minutes, the whole
+ *                              chain daily) and alerts if it is broken or if the check itself fails.
  */
-import { verifyAuditChain } from "./audit-log";
+import { verifyAuditChainFrom } from "./audit-log";
 import type { Env } from "./env";
 import { signWebhook } from "./webhook-verify";
 
-export type AlertKind = "honeypot" | "canary_key" | "cost_cap" | "error_spike" | "audit_chain_broken";
+export type AlertKind = "honeypot" | "canary_key" | "cost_cap" | "error_spike" | "audit_chain_broken" | "audit_check_failed";
 
 export const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+/** After a failed delivery the kind may be retried this soon, instead of staying muted for the whole cooldown. */
+export const ALERT_RETRY_AFTER_FAILURE_MS = 60 * 1000;
 export const ERROR_WINDOW_MINUTES = 5;
 export const DEFAULT_ERROR_SPIKE_THRESHOLD = 20;
 const MAX_STRING = 500;
@@ -115,7 +118,9 @@ export type AlertResult = "sent" | "cooldown" | "no_webhook" | "failed";
 /**
  * Raises an alert. The cooldown is claimed in one atomic statement (an upsert that only succeeds once the
  * previous alert of this kind is older than the cooldown), so parallel requests can't each send one.
- * Alerts that lose the claim are counted and reported in the next message.
+ * Alerts that lose the claim are counted and reported in the next message. If delivery fails, the claim
+ * is shortened to ALERT_RETRY_AFTER_FAILURE_MS, so one failed POST doesn't mute the kind for 15 minutes
+ * (and a webhook that stays down is retried once a minute, not on every event).
  */
 export async function alert(
   env: Env,
@@ -159,15 +164,34 @@ export async function alert(
       headers["webhook-signature"] = await signWebhook(id, ts, body, env.ALERT_WEBHOOK_SECRET);
     }
     // No redirects: a webhook URL that starts redirecting is misconfigured or hijacked (ASVS 5.0 15.3.2).
-    const res = await fetch(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(5000) });
+    let res: Response;
+    try {
+      res = await fetch(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(5000) });
+    } catch (e) {
+      log("alert.delivery_failed", { kind, error: e }, "error");
+      await releaseClaim(env, kind, now, cooldownMs, suppressed);
+      return "failed";
+    }
     if (!res.ok) {
       log("alert.delivery_failed", { kind, status: res.status }, "error");
+      await releaseClaim(env, kind, now, cooldownMs, suppressed);
       return "failed";
     }
     return "sent";
   } catch (e) {
     log("alert.delivery_failed", { kind, error: e }, "error");
     return "failed";
+  }
+}
+
+/** Moves our claim back so the next alert of this kind may be sent after ALERT_RETRY_AFTER_FAILURE_MS. Keeps the suppressed count. */
+async function releaseClaim(env: Env, kind: AlertKind, claimedAt: number, cooldownMs: number, suppressed: number): Promise<void> {
+  try {
+    await env.DB.prepare("UPDATE alert_state SET last_sent_at = ?2, suppressed = suppressed + ?4 WHERE kind = ?1 AND last_sent_at = ?3")
+      .bind(kind, claimedAt - cooldownMs + Math.min(ALERT_RETRY_AFTER_FAILURE_MS, cooldownMs), claimedAt, suppressed + 1)
+      .run();
+  } catch {
+    /* monitoring must not break the request */
   }
 }
 
@@ -215,9 +239,20 @@ export async function healthCheck(db: D1Database): Promise<{ status: number; bod
 
 // ---------- Scheduled checks ----------
 
-/** Cron job: an audit chain that doesn't verify means someone changed or removed rows (chapter 22). */
-export async function runScheduledChecks(env: Env): Promise<{ auditChain: "ok" | "broken" }> {
-  const chain = await verifyAuditChain(env);
+/**
+ * Cron job: an audit chain that doesn't verify means someone changed or removed rows (chapter 22).
+ * The 30-minute run checks rows added since the last checkpoint; `full: true` (the daily run) walks the
+ * whole chain. A check that throws (D1 down, a timeout) raises its own alert: silence must not look like "ok".
+ */
+export async function runScheduledChecks(env: Env, opts: { full?: boolean } = {}): Promise<{ auditChain: "ok" | "broken" | "error" }> {
+  let chain;
+  try {
+    chain = await verifyAuditChainFrom(env, { full: opts.full });
+  } catch (e) {
+    log("audit.check_failed", { error: e }, "error");
+    await alert(env, "audit_check_failed", { full: opts.full === true });
+    return { auditChain: "error" };
+  }
   if (chain.ok) return { auditChain: "ok" };
   await alert(env, "audit_chain_broken", { brokenAt: chain.brokenAt });
   return { auditChain: "broken" };

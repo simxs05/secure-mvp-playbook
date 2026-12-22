@@ -8,10 +8,21 @@
  *    is high-entropy and random; passwords would need a slow KDF.
  * The full key is returned once, at creation, and never again. Keys are scoped to an allowlist,
  * belong to one tenant, can expire, can be revoked, and record when they were last used.
+ * Only a tenant admin or owner can create or revoke a tenant's keys (checked against memberships, the
+ * same rule as invites): a key acts for the whole tenant, so creating one is an admin action.
  */
 import { appendAudit } from "./audit-log";
 import { randomToken, sha256Hex, timingSafeEqual } from "./crypto";
 import type { Env } from "./env";
+import { ROLE_RANK, type Role } from "./invites";
+
+/** Roles below this can't create or revoke keys. */
+const MIN_KEY_ADMIN_RANK = ROLE_RANK.admin;
+
+async function canManageKeys(db: D1Database, tenantId: string, userId: string): Promise<boolean> {
+  const row = await db.prepare("SELECT role FROM memberships WHERE tenant_id = ?1 AND user_id = ?2").bind(tenantId, userId).first<{ role: Role }>();
+  return !!row && Object.hasOwn(ROLE_RANK, row.role) && ROLE_RANK[row.role] >= MIN_KEY_ADMIN_RANK;
+}
 
 export const API_KEY_SCOPES = ["subscribers:read", "subscribers:write", "exports:create"] as const;
 export type Scope = (typeof API_KEY_SCOPES)[number];
@@ -31,11 +42,13 @@ export async function createApiKey(
   env: Env,
   input: { tenantId: string; name: string; scopes: string[]; createdBy: string; expiresAt?: number | null },
   now = Date.now(),
-): Promise<{ ok: true; id: string; key: string } | { ok: false; error: "invalid_scopes" | "invalid_name" }> {
+): Promise<{ ok: true; id: string; key: string } | { ok: false; error: "invalid_scopes" | "invalid_name" | "forbidden" }> {
   const scopes = [...new Set(input.scopes)];
   if (scopes.length === 0 || !scopes.every(isScope)) return { ok: false, error: "invalid_scopes" };
   const name = String(input.name ?? "").trim();
   if (name.length < 1 || name.length > 64) return { ok: false, error: "invalid_name" };
+  // `createdBy` must come from the session, never the request body.
+  if (!(await canManageKeys(env.DB, input.tenantId, input.createdBy))) return { ok: false, error: "forbidden" };
   const id = hexId();
   const secret = randomToken();
   await env.DB.prepare(
@@ -75,8 +88,9 @@ export async function verifyApiKey(env: Env, presented: string | null, required:
   return { ok: true, keyId: id, tenantId: row.tenant_id, scopes };
 }
 
-/** Revokes a key. Scoped to the tenant: a key id from another tenant changes nothing. */
+/** Revokes a key. Scoped to the tenant (a key id from another tenant changes nothing) and to tenant admins. */
 export async function revokeApiKey(env: Env, tenantId: string, keyId: string, actorId: string, now = Date.now()): Promise<boolean> {
+  if (!(await canManageKeys(env.DB, tenantId, actorId))) return false;
   const res = await env.DB.prepare("UPDATE api_keys SET revoked_at = ?3 WHERE id = ?1 AND tenant_id = ?2 AND revoked_at IS NULL").bind(keyId, tenantId, now).run();
   if (!res.meta.changes) return false;
   await appendAudit(env, { actor: actorId, action: "api_key.revoked", target: keyId });

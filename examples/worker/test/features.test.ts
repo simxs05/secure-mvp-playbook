@@ -8,7 +8,7 @@ import { contentDisposition, downloadHeaders, MAX_UPLOAD_BYTES, readUploadBody, 
 const T = 1_800_000_000_000;
 
 beforeEach(async () => {
-  for (const t of ["memberships", "invites", "api_keys", "audit_log"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["memberships", "invites", "api_keys", "audit_log", "audit_checkpoint"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 async function member(tenant: string, user: string, role: string) {
@@ -121,8 +121,15 @@ describe("team invites", () => {
 });
 
 describe("API keys", () => {
+  beforeEach(async () => {
+    await member("t_a", "u_owner", "owner");
+    await member("t_a", "u_admin", "admin");
+    await member("t_a", "u_member", "member");
+    await member("t_b", "u_b_owner", "owner");
+  });
+
   async function newKey(scopes = ["subscribers:read"], tenantId = "t_a") {
-    const k = await createApiKey(env, { tenantId, name: "Zapier", scopes, createdBy: "u_owner" }, T);
+    const k = await createApiKey(env, { tenantId, name: "Zapier", scopes, createdBy: tenantId === "t_a" ? "u_owner" : "u_b_owner" }, T);
     if (!k.ok) throw new Error(k.error);
     return k;
   }
@@ -167,6 +174,21 @@ describe("API keys", () => {
     if (!exp.ok) throw new Error(exp.error);
     expect((await verifyApiKey(env, exp.key, "subscribers:read", T + 999)).ok).toBe(true);
     expect((await verifyApiKey(env, exp.key, "subscribers:read", T + 1000)).ok).toBe(false);
+  });
+
+  it("only a tenant admin or owner can create or revoke a key", async () => {
+    // A member, a user of another tenant and a stranger can't mint a key that acts for the whole tenant.
+    for (const createdBy of ["u_member", "u_b_owner", "u_nobody"]) {
+      expect(await createApiKey(env, { tenantId: "t_a", name: "x", scopes: ["subscribers:read"], createdBy }, T)).toEqual({ ok: false, error: "forbidden" });
+    }
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys").first("n")).toBe(0);
+    const admin = await createApiKey(env, { tenantId: "t_a", name: "ok", scopes: ["subscribers:read"], createdBy: "u_admin" }, T);
+    expect(admin.ok).toBe(true);
+    const { id, key } = await newKey();
+    // Nor revoke one: a member could otherwise cut off the tenant's integrations.
+    expect(await revokeApiKey(env, "t_a", id, "u_member", T + 1)).toBe(false);
+    expect((await verifyApiKey(env, key, "subscribers:read", T + 2)).ok).toBe(true);
+    expect(await revokeApiKey(env, "t_a", id, "u_admin", T + 3)).toBe(true);
   });
 
   it("lists only the tenant's own keys", async () => {
@@ -271,5 +293,13 @@ describe("upload validation", () => {
     expect(h["Content-Disposition"].match(/"/g)!.length).toBe(2); // only the two quotes around the fallback name
     expect(downloadHeaders("image/svg+xml", "x.svg")["Content-Type"]).toBe("application/octet-stream");
     expect(contentDisposition("../../résumé (final).pdf")).toBe(`attachment; filename="r_sum_ (final).pdf"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%28final%29.pdf`);
+  });
+
+  it("encodes a filename with a lone surrogate instead of throwing (no 500 from a hostile name)", () => {
+    expect(contentDisposition("a\uD800.png")).toBe(`attachment; filename="a_.png"; filename*=UTF-8''a%EF%BF%BD.png`);
+    expect(contentDisposition("b\uDC00")).toContain("b%EF%BF%BD");
+    // A 150-character cut that lands inside a surrogate pair is repaired too.
+    expect(() => contentDisposition("x".repeat(149) + "\u{1F600}.png")).not.toThrow();
+    expect(contentDisposition("ok\u{1F600}.png")).toContain("ok%F0%9F%98%80.png"); // valid pairs are kept
   });
 });

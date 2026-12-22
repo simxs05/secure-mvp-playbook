@@ -17,10 +17,12 @@
  * Before any route: decoy paths and the canary API key are logged to the hash-chained audit log (honeytokens).
  * After any route: HTML responses get CSP reporting and honour Global Privacy Control; 5xx responses are
  * counted and raise an "error_spike" alert past a threshold (observability.ts).
- * Scheduled (crons in wrangler.toml): every 30 minutes verify the audit chain and alert if it is broken;
- * once a day also run the retention job (retention.ts), which records its counts in the audit log.
+ * Scheduled (crons in wrangler.toml): every 30 minutes verify the audit rows added since the last checkpoint
+ * and alert if the chain is broken or the check fails; once a day run the retention job (retention.ts),
+ * which records its counts in the audit log, then verify the whole chain.
  */
 import { appendAudit } from "./audit-log";
+import { readLimitedText } from "./body";
 import { checkCsrf } from "./csrf";
 import { keyedHash, randomToken, sha256Hex } from "./crypto";
 import { handleCspReport } from "./csp-report";
@@ -30,7 +32,7 @@ import { applyPrivacySignals } from "./gpc";
 import { healthCheck, log, recordServerError, runScheduledChecks } from "./observability";
 import { html, json, withCspReporting } from "./headers";
 import { handleHoneypot, isCanaryKey, isHoneypotPath, presentedKey } from "./honeytoken";
-import { rateLimit } from "./rate-limit";
+import { emailBucket, ipBucket, rateLimit } from "./rate-limit";
 import { RETENTION_CRON, runRetention } from "./retention";
 import { createSession, readSession, revokeAllSessions, revokeSession, sessionCookie, signOutHeaders } from "./session";
 import { verifyTurnstile } from "./turnstile";
@@ -43,13 +45,17 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
 const MAGIC_TTL_MS = 10 * 60 * 1000; // ASVS 5.0 6.5.5: out-of-band sign-in requests live at most 10 minutes
 const MAX_BODY = 4096;
+/** Webhook bodies are larger (a provider event with headers and tags) but still bounded before the signature check. */
+export const MAX_WEBHOOK_BODY = 256 * 1024;
 /** Statuses that must never receive mail again, whatever anyone submits. */
 const SUPPRESSED = new Set(["active", "complained", "bounced"]);
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    // Safe by default: mock mode refuses to run unless explicitly allowed (never in production).
+    // Safe by default: mock mode refuses to run unless explicitly allowed (never in production), and live
+    // mode refuses to run without an https APP_ORIGIN (links in emails and the CSRF origin check use it).
     if (env.MODE !== "live" && env.ALLOW_MOCK !== "true") return json({ error: "misconfigured" }, 503);
+    if (env.MODE === "live" && !/^https:\/\/[^/]+$/.test(env.APP_ORIGIN ?? "")) return json({ error: "misconfigured" }, 503);
 
     const url = new URL(req.url);
     const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -73,7 +79,8 @@ export default {
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     // Retention first, so the chain check right after also covers the entry it appends.
     if (event.cron === RETENTION_CRON) await runRetention(env);
-    await runScheduledChecks(env);
+    // The daily run walks the whole audit chain; the 30-minute runs only check rows added since the last checkpoint.
+    await runScheduledChecks(env, { full: event.cron === RETENTION_CRON });
   },
 } satisfies ExportedHandler<Env>;
 
@@ -128,17 +135,21 @@ async function botCheck(env: Env, token: string, ip: string, hostname: string): 
   return verifyTurnstile(token, env.TURNSTILE_SECRET ?? "", ip, hostname);
 }
 
-/** Reads a small JSON or form body. Rejects oversized bodies before reading them. */
-async function readBody(req: Request): Promise<Record<string, string>> {
-  const declared = Number(req.headers.get("Content-Length") ?? "0");
-  if (declared > MAX_BODY) return {};
-  const text = await req.text();
-  if (text.length > MAX_BODY) return {};
+type Body = Record<string, unknown>;
+const TOO_LARGE = Symbol("too_large");
+
+/**
+ * Reads a small JSON or form body. The size cap is enforced while streaming (body.ts), so a chunked
+ * body with no Content-Length is cut off at MAX_BODY bytes too. Returns TOO_LARGE for a 413.
+ */
+async function readBody(req: Request): Promise<Body | typeof TOO_LARGE> {
+  const text = await readLimitedText(req, MAX_BODY);
+  if (text === null) return TOO_LARGE;
   const type = req.headers.get("Content-Type") ?? "";
   try {
     if (type.includes("application/json")) {
       const data = JSON.parse(text);
-      return typeof data === "object" && data ? data : {};
+      return typeof data === "object" && data && !Array.isArray(data) ? data : {};
     }
     if (type.includes("application/x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(text));
   } catch {
@@ -147,39 +158,59 @@ async function readBody(req: Request): Promise<Record<string, string>> {
   return {};
 }
 
+const tooLarge = () => json({ error: "too_large" }, 413);
+
+/**
+ * A text field from an untrusted body: "" when absent, null when present but not a string.
+ * Never String() a JSON value: String({ toString: 1 }) throws, and a 500 from an unauthenticated
+ * request would feed the error-spike alert.
+ */
+function field(body: Body, name: string): string | null {
+  const v = body[name];
+  if (v === undefined || v === null) return "";
+  return typeof v === "string" ? v : null;
+}
+
 async function subscribe(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
   const body = await readBody(req);
-  const email = String(body.email ?? "").trim().toLowerCase();
+  if (body === TOO_LARGE) return tooLarge();
+  const rawEmail = field(body, "email");
+  const turnstile = field(body, "turnstile");
+  if (rawEmail === null || turnstile === null) return json({ error: "invalid_email" }, 400);
+  const email = rawEmail.trim().toLowerCase();
 
   // Honeypot: bots fill hidden fields. Pretend success so they learn nothing.
   if (body.website) return json({ ok: true }, 202);
   if (!EMAIL_RE.test(email)) return json({ error: "invalid_email" }, 400);
-  if (!(await botCheck(env, String(body.turnstile ?? ""), ip, url.hostname))) return json({ error: "bot_check_failed" }, 403);
+  if (!(await botCheck(env, turnstile, ip, url.hostname))) return json({ error: "bot_check_failed" }, 403);
 
-  const emailKey = await sha256Hex(email); // no raw emails in rate-limit keys
-  const byIp = await rateLimit(env.DB, `sub:ip:${ip}`, 5, 600);
+  // No raw emails in rate-limit keys. Keyed on the normalised inbox (no +tag) and the IPv6 /64.
+  const emailKey = await sha256Hex(emailBucket(email));
+  const byIp = await rateLimit(env.DB, `sub:ip:${ipBucket(ip)}`, 5, 600);
   const byEmail = await rateLimit(env.DB, `sub:email:${emailKey}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429, { "Retry-After": "600" });
 
-  const existing = await env.DB.prepare("SELECT status FROM subscribers WHERE email = ?1").bind(email).first<{ status: string }>();
-  // Never re-mail an active, complained or bounced address, whoever submits it.
-  if (!existing || !SUPPRESSED.has(existing.status)) {
-    const token = randomToken();
-    const now = Date.now();
-    await env.DB.prepare(
-      `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
-       ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3`,
-    )
-      .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
-      .run();
-    await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
-  }
+  // Never re-mail an active, complained or bounced address, whoever submits it. The check is inside the
+  // upsert itself (not a SELECT before it), so a complaint webhook or a confirmation landing between
+  // the check and the write can't flip the row back to 'pending' and trigger a mail.
+  const token = randomToken();
+  const now = Date.now();
+  const res = await env.DB.prepare(
+    `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
+     ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3
+     WHERE subscribers.status NOT IN (${[...SUPPRESSED].map((x) => `'${x}'`).join(", ")})`,
+  )
+    .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
+    .run();
+  if (res.meta.changes === 1) await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
   // Same response for every case: no subscriber enumeration.
   return json({ ok: true }, 202);
 }
 
 async function confirm(req: Request, env: Env): Promise<Response> {
-  const token = String((await readBody(req)).token ?? "");
+  const body = await readBody(req);
+  if (body === TOO_LARGE) return tooLarge();
+  const token = field(body, "token") ?? "";
   if (!TOKEN_RE.test(token)) return json({ error: "invalid_token" }, 400);
   const res = await env.DB.prepare(
     `UPDATE subscribers SET status = 'active', confirmed_at = ?2, token_hash = NULL, token_expires = NULL
@@ -193,10 +224,17 @@ async function confirm(req: Request, env: Env): Promise<Response> {
 
 async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
   const body = await readBody(req);
-  const email = String(body.email ?? "").trim().toLowerCase();
-  if (!(await botCheck(env, String(body.turnstile ?? ""), ip, url.hostname))) return json({ error: "bot_check_failed" }, 403);
-  const byIp = await rateLimit(env.DB, `magic:ip:${ip}`, 5, 900);
-  const byEmail = await rateLimit(env.DB, `magic:email:${await sha256Hex(email)}`, 3, 3600); // stops inbox bombing from many IPs
+  if (body === TOO_LARGE) return tooLarge();
+  const rawEmail = field(body, "email");
+  const turnstile = field(body, "turnstile");
+  if (rawEmail === null || turnstile === null) return json({ error: "invalid_email" }, 400);
+  const email = rawEmail.trim().toLowerCase();
+  if (!(await botCheck(env, turnstile, ip, url.hostname))) return json({ error: "bot_check_failed" }, 403);
+  const byIp = await rateLimit(env.DB, `magic:ip:${ipBucket(ip)}`, 5, 900);
+  // Stops inbox bombing from many IPs. Trade-off (docs/04-sessions-and-login.md): someone who knows an admin's address
+  // can use up this budget and delay that admin's sign-in for up to an hour. Every link they trigger still
+  // goes only to the admin's inbox, and the newest one works for 10 minutes.
+  const byEmail = await rateLimit(env.DB, `magic:email:${await sha256Hex(emailBucket(email))}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429);
 
   const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
@@ -219,7 +257,9 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<
 }
 
 async function verifyMagicLink(req: Request, env: Env, ip: string): Promise<Response> {
-  const token = String((await readBody(req)).token ?? "");
+  const body = await readBody(req);
+  if (body === TOO_LARGE) return tooLarge();
+  const token = field(body, "token") ?? "";
   if (!TOKEN_RE.test(token)) return json({ error: "invalid_link" }, 400);
   const now = Date.now();
   // Atomic single use: only one request can flip used_at from NULL.
@@ -279,7 +319,10 @@ async function logout(req: Request, env: Env): Promise<Response> {
 }
 
 async function emailWebhook(req: Request, env: Env): Promise<Response> {
-  const raw = await req.text(); // RAW body: verify before parsing
+  // RAW body: verify before parsing. Capped while streaming, so an unauthenticated sender can't make the
+  // Worker buffer an unbounded body before the signature check says no.
+  const raw = await readLimitedText(req, MAX_WEBHOOK_BODY);
+  if (raw === null) return tooLarge();
   if (!(await verifyWebhook(raw, req.headers, [env.WEBHOOK_SECRET, env.WEBHOOK_SECRET_PREVIOUS]))) return json({ error: "bad_signature" }, 400);
 
   const id = req.headers.get("svix-id") ?? req.headers.get("webhook-id") ?? "";

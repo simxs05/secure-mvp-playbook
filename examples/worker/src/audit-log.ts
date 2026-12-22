@@ -85,10 +85,19 @@ export async function appendAudit(env: Env, entry: AuditEntry): Promise<string> 
   throw new Error("audit log append failed after retries");
 }
 
-/** Walks the chain in id order. Returns the id of the first row whose link or hash doesn't match. */
-export async function verifyAuditChain(env: Env, pageSize = 500): Promise<{ ok: true } | { ok: false; brokenAt: number }> {
-  let expectedPrev = GENESIS;
-  let afterId = 0;
+export type ChainResult = { ok: true; lastId: number; lastHash: string } | { ok: false; brokenAt: number };
+
+/**
+ * Walks the chain in id order. Returns the id of the first row whose link or hash doesn't match, or the
+ * last verified row. `from` starts the walk after an already verified row (a checkpoint).
+ */
+export async function verifyAuditChain(
+  env: Env,
+  pageSize = 500,
+  from: { afterId: number; hash: string } = { afterId: 0, hash: GENESIS },
+): Promise<ChainResult> {
+  let expectedPrev = from.hash;
+  let afterId = from.afterId;
   for (;;) {
     const { results } = await env.DB.prepare(
       "SELECT id, at, actor, action, target, detail, ip, prev_hash, hash FROM audit_log WHERE hash IS NOT NULL AND id > ?1 ORDER BY id LIMIT ?2",
@@ -101,6 +110,35 @@ export async function verifyAuditChain(env: Env, pageSize = 500): Promise<{ ok: 
       expectedPrev = r.hash;
       afterId = r.id;
     }
-    if (results.length < pageSize) return { ok: true };
+    if (results.length < pageSize) return { ok: true, lastId: afterId, lastHash: expectedPrev };
   }
+}
+
+/**
+ * The frequent check: verifies only rows added since the last checkpoint, so its cost doesn't grow with
+ * the size of the log. It first re-reads the checkpoint row itself, so deleting or editing that row is
+ * still caught; edits to older rows are caught by the full walk (`full: true`, run daily by the cron).
+ * The checkpoint only moves forward after a successful walk.
+ */
+export async function verifyAuditChainFrom(env: Env, opts: { full?: boolean; pageSize?: number; now?: number } = {}): Promise<ChainResult> {
+  const cp = opts.full
+    ? null
+    : await env.DB.prepare("SELECT last_id, hash FROM audit_checkpoint WHERE id = 1").first<{ last_id: number; hash: string }>();
+  if (cp) {
+    // The checkpoint row must still exist, carry the same hash, and its fields must still produce that hash.
+    const row = await env.DB.prepare("SELECT id, at, actor, action, target, detail, ip, prev_hash, hash FROM audit_log WHERE id = ?1")
+      .bind(cp.last_id)
+      .first<Row>();
+    if (!row || row.hash !== cp.hash || (await rowHash(row.prev_hash, row)) !== cp.hash) return { ok: false, brokenAt: cp.last_id };
+  }
+  const res = await verifyAuditChain(env, opts.pageSize, cp ? { afterId: cp.last_id, hash: cp.hash } : undefined);
+  if (res.ok && res.lastId > 0) {
+    await env.DB.prepare(
+      `INSERT INTO audit_checkpoint (id, last_id, hash, at) VALUES (1, ?1, ?2, ?3)
+       ON CONFLICT (id) DO UPDATE SET last_id = excluded.last_id, hash = excluded.hash, at = excluded.at`,
+    )
+      .bind(res.lastId, res.lastHash, opts.now ?? Date.now())
+      .run();
+  }
+  return res;
 }

@@ -1,9 +1,11 @@
 import { env, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appendAudit } from "../src/audit-log";
+import { appendAudit, verifyAuditChainFrom } from "../src/audit-log";
+import { CANARY_DAILY_CAP } from "../src/honeytoken";
 import { reserveBudgetOrAlert } from "../src/cost-cap";
 import {
   ALERT_COOLDOWN_MS,
+  ALERT_RETRY_AFTER_FAILURE_MS,
   alert,
   healthCheck,
   isSensitiveKey,
@@ -27,7 +29,7 @@ const alertSecret = () => "whsec_" + btoa(String.fromCharCode(...crypto.getRando
 const HOOK = "https://hooks.example.com/services/test";
 
 beforeEach(async () => {
-  for (const t of ["alert_state", "error_counts", "audit_log", "spend", "rate_limits"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["alert_state", "error_counts", "audit_log", "audit_checkpoint", "spend", "rate_limits"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -179,6 +181,20 @@ describe("alerts", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(await alert(withHook(), "cost_cap", {}, { now: T })).toBe("failed");
   });
+
+  it("a failed delivery does not mute the kind for the whole cooldown", async () => {
+    quiet();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("down", { status: 503 }));
+    expect(await alert(withHook(), "error_spike", {}, { now: T })).toBe("failed");
+    fetchSpy.mockResolvedValue(new Response("ok"));
+    // Not on every event (a dead webhook must not be hammered), but within a minute, not 15.
+    expect(await alert(withHook(), "error_spike", {}, { now: T + 1000 })).toBe("cooldown");
+    expect(await alert(withHook(), "error_spike", {}, { now: T + ALERT_RETRY_AFTER_FAILURE_MS })).toBe("sent");
+    expect(ALERT_RETRY_AFTER_FAILURE_MS).toBeLessThan(ALERT_COOLDOWN_MS);
+    // The retry reports the failed alert and the one held back.
+    expect((fetchSpy.mock.calls[1][1] as RequestInit).body).toContain("+2 more during the cooldown");
+  });
 });
 
 describe("alert wiring", () => {
@@ -256,8 +272,50 @@ describe("alert wiring", () => {
     expect(await runScheduledChecks(env)).toEqual({ auditChain: "ok" });
     expect(await kinds()).toEqual([]);
     await env.DB.prepare("UPDATE audit_log SET actor = 'someone_else' WHERE id = (SELECT MIN(id) FROM audit_log)").run();
-    expect(await runScheduledChecks(env)).toEqual({ auditChain: "broken" });
+    // The 30-minute run only walks rows after its checkpoint; the daily full run finds the edit.
+    expect(await runScheduledChecks(env, { full: true })).toEqual({ auditChain: "broken" });
     expect(await kinds()).toEqual(["audit_chain_broken"]);
+  });
+
+  it("the 30-minute check walks only rows added since its checkpoint, and still catches edits to them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 5; i++) await appendAudit(env, { actor: "adm_1", action: `a${i}` });
+    expect(await verifyAuditChainFrom(env)).toMatchObject({ ok: true });
+    const cp = await env.DB.prepare("SELECT last_id FROM audit_checkpoint").first<number>("last_id");
+    expect(cp).toBe(await env.DB.prepare("SELECT MAX(id) AS m FROM audit_log").first("m"));
+    // Only new rows are read: deleting a row before the checkpoint goes unnoticed by the quick check
+    // (the daily full walk catches it), which shows the quick check doesn't re-read old rows.
+    for (let i = 0; i < 3; i++) await appendAudit(env, { actor: "adm_1", action: `b${i}` });
+    const first = await env.DB.prepare("SELECT MIN(id) AS m FROM audit_log").first<number>("m");
+    await env.DB.prepare("UPDATE audit_log SET actor = 'early-edit' WHERE id = ?1").bind(first).run();
+    expect(await verifyAuditChainFrom(env)).toMatchObject({ ok: true });
+    expect(await verifyAuditChainFrom(env, { full: true })).toEqual({ ok: false, brokenAt: first });
+    await env.DB.prepare("UPDATE audit_log SET actor = 'adm_1' WHERE id = ?1").bind(first).run();
+    // An edit to a row after the checkpoint, or to the checkpoint row itself, is still caught.
+    await appendAudit(env, { actor: "adm_1", action: "c0" });
+    await env.DB.prepare("UPDATE audit_log SET actor = 'x' WHERE id = (SELECT MAX(id) FROM audit_log)").run();
+    expect(await runScheduledChecks(env)).toEqual({ auditChain: "broken" });
+    await env.DB.prepare("DELETE FROM alert_state").run();
+    const last = await env.DB.prepare("SELECT last_id FROM audit_checkpoint").first<number>("last_id");
+    await env.DB.prepare("UPDATE audit_log SET actor = 'y' WHERE id = ?1").bind(last).run();
+    expect(await verifyAuditChainFrom(env)).toEqual({ ok: false, brokenAt: last });
+  });
+
+  it("raises its own alert when the scheduled check itself fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = { ...env, DB: new Proxy(env.DB, { get: (t, p) => (p === "prepare" ? (sql: string) => (sql.includes("audit_") ? (() => { throw new Error("D1 timeout"); })() : t.prepare(sql)) : Reflect.get(t, p)) }) };
+    expect(await runScheduledChecks(broken)).toEqual({ auditChain: "error" });
+    expect(await kinds()).toEqual(["audit_check_failed"]);
+  });
+
+  it("caps canary-key rows in the audit log but keeps alerting", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const day = Math.floor(Date.now() / 1000 / 86_400) * 86_400;
+    await env.DB.prepare("INSERT INTO rate_limits (key, window, count) VALUES ('honey:canary', ?1, ?2)").bind(day, CANARY_DAILY_CAP).run();
+    expect((await call("/api/admin/export", { method: "POST", headers: { Authorization: `Bearer ${env.CANARY_API_KEY}` } })).status).toBe(404);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log").first("n")).toBe(0);
+    expect(await kinds()).toEqual(["canary_key"]);
   });
 });
 
