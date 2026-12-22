@@ -23,6 +23,7 @@ flowchart LR
     s_worker_memberships[("Cloudflare D1, table memberships")]
     s_worker_invites[("Cloudflare D1, table invites")]
     s_worker_api_keys[("Cloudflare D1, table api_keys")]
+    s_worker_rag_documents[("Cloudflare D1, table rag_documents")]
     s_worker_cloudflare_workers_logs[("Cloudflare Workers logs")]
   end
   subgraph ex_supabase["Example: supabase"]
@@ -45,6 +46,7 @@ flowchart LR
   app -->|"user_id, tenant_id, role, created_at"| s_worker_memberships
   app -->|"email, invited_by, accepted_by, created_at, expires_at, accepted_at, revoked_at"| s_worker_invites
   app -->|"created_by, last_used_at"| s_worker_api_keys
+  app -->|"title, body, embedding, created_by"| s_worker_rag_documents
   app -->|"event, redacted fields, keyed IP hash (honeypot hits)"| s_worker_cloudflare_workers_logs
   app -->|"user_id, org_id, role"| s_supabase_memberships
   app -->|"created_by, title, body, created_at"| s_supabase_documents
@@ -81,6 +83,7 @@ flowchart LR
 | worker | Cloudflare D1, table memberships | user_id, tenant_id, role, created_at | examples/worker/migrations/0004_features.sql |
 | worker | Cloudflare D1, table invites | email, invited_by, accepted_by, created_at, expires_at, accepted_at, revoked_at | examples/worker/migrations/0004_features.sql |
 | worker | Cloudflare D1, table api_keys | created_by, last_used_at | examples/worker/migrations/0004_features.sql |
+| worker | Cloudflare D1, table rag_documents | title, body, embedding, created_by | examples/worker/migrations/0005_ai.sql |
 | worker | Cloudflare Workers logs | event, redacted fields, keyed IP hash (honeypot hits) | examples/worker/src/observability.ts |
 | supabase | Supabase Postgres, table public.memberships | user_id, org_id, role | examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql |
 | supabase | Supabase Postgres, table public.documents | created_by, title, body, created_at | examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql |

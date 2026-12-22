@@ -114,6 +114,16 @@
     },
     {
       "example": "worker",
+      "store": "Cloudflare D1, table rag_documents",
+      "source": "examples/worker/migrations/0005_ai.sql",
+      "fields": ["title", "body", "embedding", "created_by"],
+      "purpose": "Documents a tenant's users add so an AI feature can retrieve them (examples/worker/src/rag.ts). The text can mention anyone; created_by is the user ID of who added it.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)) with the customer, who is the controller for what its documents contain.",
+      "retention": "Kept until the tenant deletes the document or its account; the example has no automatic deletion. Retrieved text sent to a model provider falls under that provider's retention terms (docs/09-ai-features.md).",
+      "notes": "Every row carries tenant_id, and retrieval filters by the session's tenant in the SQL itself."
+    },
+    {
+      "example": "worker",
       "store": "Cloudflare Workers logs",
       "source": "examples/worker/src/observability.ts",
       "fields": ["event", "redacted fields", "keyed IP hash (honeypot hits)"],

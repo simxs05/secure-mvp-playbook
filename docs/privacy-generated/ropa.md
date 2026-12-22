@@ -147,6 +147,18 @@ Laid out under the headings of GDPR Art. 30(1). The Art. 30(5) exemption for org
 - **Security measures (g):** Only the SHA-256 hash of the key secret is stored (secret_hash).
 - **Source in code:** examples/worker/migrations/0004_features.sql
 
+### Cloudflare D1, table rag_documents (example: worker)
+
+- **Purpose (b):** Documents a tenant's users add so an AI feature can retrieve them (examples/worker/src/rag.ts). The text can mention anyone; created_by is the user ID of who added it.
+- **Lawful basis (Art. 6):** Contract (Art. 6(1)(b)) with the customer, who is the controller for what its documents contain.
+- **Categories of data subjects (c):** **TODO:** who this data is about (customers, subscribers, admins...)
+- **Categories of personal data (c):** title, body, embedding, created_by
+- **Recipients (d):** **TODO:** who receives this data; see the processor list below
+- **Transfers to third countries (e):** **TODO:** where the store is hosted, and the transfer mechanism if outside the EEA
+- **Retention (f):** Kept until the tenant deletes the document or its account; the example has no automatic deletion. Retrieved text sent to a model provider falls under that provider's retention terms (docs/09-ai-features.md).
+- **Security measures (g):** Every row carries tenant_id, and retrieval filters by the session's tenant in the SQL itself.
+- **Source in code:** examples/worker/migrations/0005_ai.sql
+
 ### Cloudflare Workers logs (example: worker)
 
 - **Purpose (b):** Operations and security monitoring.
