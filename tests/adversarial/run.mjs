@@ -8,7 +8,7 @@
  *
  * "Unexpected" means: a case expected to be blocked was not (and is not a declared gap), a control case
  * was blocked, or a declared gap is now blocked (then remove expectedGap so the table stays true).
- * No network. Node 22, no dependencies; needs git for the e2e cases.
+ * No network. Node 22.18 or later (TypeScript type stripping for the app cases), no dependencies; needs git for the e2e cases.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -95,8 +95,16 @@ function runE2E(c) {
   }
 }
 
+/** Application-level AI attack: one scenario in app-attacks.mjs, in its own Node process. */
+function runApp(c) {
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--experimental-sqlite", "--disable-warning=ExperimentalWarning", join(HERE, "app-attacks.mjs"), c.scenario], { encoding: "utf8", cwd: ROOT, timeout: 60_000 });
+  if (r.status !== 0) throw new Error(`${c.id}: app-attacks.mjs exited ${r.status}: ${r.stderr}`);
+  const out = JSON.parse(r.stdout.trim().split("\n").pop());
+  return { blocked: Boolean(out.blocked), detail: String(out.detail) };
+}
+
 export function runCase(c) {
-  const r = c.kind === "diff" ? runDiff(c) : c.kind === "hook" ? runHooks(c) : runE2E(c);
+  const r = c.kind === "diff" ? runDiff(c) : c.kind === "hook" ? runHooks(c) : c.kind === "app" ? runApp(c) : runE2E(c);
   const wantBlocked = c.expect === "blocked";
   let verdict;
   if (c.expectedGap) verdict = r.blocked ? "GAP CLOSED (remove expectedGap)" : "known gap";
