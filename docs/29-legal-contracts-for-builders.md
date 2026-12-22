@@ -28,6 +28,10 @@ A separate NDA is usually unnecessary once an MSA with a confidentiality clause 
 | [Payments and chargebacks](legal/payments-and-chargebacks.md) | Prevention, evidence, Stripe dispute mechanics, 3D Secure |
 | [International clients: tax basics](legal/international-clients-tax-basics.md) | W-8BEN vs W-8BEN-E vs W-9, what they do and don't do, EU VAT reverse charge |
 | [HIPAA and health data](legal/hipaa-and-health-data.md) | When a BAA is needed, which vendors sign one and on which plans, why to keep PHI out of MVP tooling |
+| [Greece](legal/greece.md) | Legal forms, myDATA and mandatory B2B e-invoicing, VAT 24% and the €10,000 exemption, 20% withholding, late payment, e-signatures, GDPR Law 4624/2019 |
+| [EU](legal/eu.md) | Reverse charge and ViDA, Late Payment Directive, eIDAS signature levels, Art. 30 and DPO criteria, AI Act Art. 50, Data Act switching, consumer withdrawal, accessibility |
+| [US](legal/us.md) | Work for hire vs assignment, W-9/W-8 and 1099-NEC, SaaS sales tax, ESIGN, CCPA service-provider contracts, FTC, COPPA, TCPA, ADA |
+| [Solo vs SMB](legal/solo-vs-smb.md) | What a solo builder needs on day one vs an SMB with staff and contractors |
 
 Templates: [`msa-template.md`](../templates/msa-template.md), [`sow-template.md`](../templates/sow-template.md), [`dpa-template.md`](../templates/dpa-template.md), [`subprocessor-list-template.md`](../templates/subprocessor-list-template.md), [`client-onboarding-legal-checklist.md`](../templates/client-onboarding-legal-checklist.md), and the existing [`dpa-checklist.md`](../templates/dpa-checklist.md).
 
