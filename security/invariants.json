@@ -400,6 +400,42 @@
         { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "live email sending does not follow redirects, so the API key is never replayed to another host" },
         { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "sends one signed, Slack-compatible message without raw personal data" }
       ]
+    },
+    {
+      "id": "SEC-032",
+      "title": "AI retrieval is bound to the session's tenant in the SQL itself",
+      "rationale": "A retrieval step that takes the tenant from the request, the prompt or a model-filled argument, or filters after the search, lets one customer's question pull another customer's documents into an answer. Prompt injection cannot change a filter the model never sees.",
+      "severity": "critical",
+      "asvs": ["8.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "tenant A's query never returns tenant B's rows, even when the query asks for them" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "ignores a tenant id in the request body and binds the tenant from the session" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "keeps tenants apart with stored embeddings and a similarity search" }
+      ]
+    },
+    {
+      "id": "SEC-033",
+      "title": "Model-proposed tool calls pass an allowlist, a strict argument schema, a secret check and, for side effects, a human approval bound to the exact call",
+      "rationale": "A model's tool call is text an attacker may have written through a document, email or web page. Without the gate an injected instruction can call any function, smuggle extra arguments or credentials, or send email on its own; an approval not bound to the arguments could be reused for a different recipient.",
+      "severity": "high",
+      "asvs": ["8.2.1", "2.2.1"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "blocks an injected instruction to email all documents to an attacker" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "rejects unknown tools and arguments that do not match the schema" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "runs a side-effect tool only with an approval for this user, tool and exact arguments" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "rejects arguments that carry secrets or environment markers" }
+      ]
+    },
+    {
+      "id": "SEC-034",
+      "title": "URLs a model asks the server to fetch are https-only, public, optionally allowlisted, and redirects are refused",
+      "rationale": "A fetch tool runs on your server. Pointed at 169.254.169.254, localhost or a private address it returns cloud credentials or internal pages into the model context and from there to the attacker (SSRF). A followed redirect skips the check.",
+      "severity": "high",
+      "asvs": ["1.3.6", "15.3.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "blocks fetch_url calls to metadata, loopback, private and non-https targets (SSRF)" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool checks the URL before fetching and refuses redirects" }
+      ]
     }
   ]
 }

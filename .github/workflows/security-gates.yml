@@ -20,9 +20,11 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs scripts/test/check-docs.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
+      - name: Docs match the repo (skill, chapter, invariant and mutant counts; AGENTS.md sections; links)
+        run: node scripts/check-docs.mjs
       - name: Every security mutant still matches the code it targets (the full run is in mutation.yml)
         run: node scripts/mutate-security.mjs --check
 
