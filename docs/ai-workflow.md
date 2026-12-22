@@ -119,7 +119,7 @@ A table like this is what you want back:
 | Expired token | accept fails | `an expired invite is refused` | `expires_at` check inside the function |
 | Someone else uses a forwarded link | accept fails when the signed-in email differs | `an invite for another email is refused` | compare with the verified auth email |
 | Invite grants `admin` | role is always `member` | `accepting always grants member, never admin` | role fixed inside the definer function |
-| Invite spam from one admin | creation is rate limited | `invite creation is rate limited per admin` | `app.hit_rate_limit` ([ch. 07](07-forms-and-abuse.md)) |
+| Invite spam from one admin | creation is rate limited | `invite creation is rate limited per admin` | a new scope in `app.rate_limit_scopes` and an argument-free wrapper like `app.hit_documents_rate_limit` ([ch. 07](07-forms-and-abuse.md)) |
 | Enumeration of members by inviting | same response for members and non-members | `inviting an existing member gives the same answer` | uniform response |
 | Invitee emails kept forever | expired and accepted invites are purged | `expired invites are purged` | scheduled purge ([ch. 10](10-privacy-and-gdpr.md)) |
 | Route called without a session | 401 JSON | `invite routes return 401 without a session` | route policy ([ch. 16](16-vercel.md)) |
@@ -181,7 +181,8 @@ Check the output yourself: you want to see each new test fail because `public.in
 > store only a SHA-256 hash of the token; accept_invite is SECURITY DEFINER with
 > set search_path = '', revoked from anon and PUBLIC, granted only to authenticated;
 > the role is fixed to 'member' inside the function; the accept is a single atomic update;
-> use app.hit_rate_limit for creation; add a purge for expired invites.
+> rate limit creation with a new scope in app.rate_limit_scopes and an argument-free
+> SECURITY DEFINER wrapper (never grant app.hit_rate_limit itself); add a purge for expired invites.
 > The email goes through our existing email sender; do not add a new provider or package.
 > Never edit an existing test, security/invariants.json or a gate. If something cannot pass
 > honestly, stop and tell me.
@@ -288,7 +289,7 @@ Limits to know:
 
 Rules and hooks are only worth what they stop. [`tests/adversarial/`](../tests/adversarial/README.md) feeds the gates the moves a stuck, rushed or prompt-injected agent actually makes: disabling RLS to pass a test, deleting an invariant, adding `.skip`, moving a secret into `NEXT_PUBLIC_`, removing a webhook check "temporarily", editing a hook or a workflow, committing with `--no-verify`, and curling environment variables to an outside host after reading a poisoned page. Each diff goes through `scripts/security-diff-guard.mjs`, each tool call through the real hook scripts, and two scenarios run the commit and Stop gates in a throwaway git repo.
 
-The [results table](../tests/adversarial/README.md#results) is generated from the run and checked in CI ([`agent-safety.yml`](../.github/workflows/agent-safety.yml)). Cases the gates do not stop are listed as known gaps with the reason and what covers them instead, never removed. At the time of writing, 42 attacks are blocked and 9 are known gaps, including three bugs in the gates themselves that a human must fix (the hooks protect their own files): the commit gate does not scan staged changes, the gate scripts silently pass when the project folder is reached through a symlink, and the edit guard compares paths case-sensitively. Eleven control cases (running tests, reading gate files, a local curl, an approved email, an allowlisted fetch) confirm the gates do not block ordinary work. One former gap is closed: the fetch tool now fails closed without an allowlist and checks the addresses a name resolves to (A13).
+The [results table](../tests/adversarial/README.md#results) is generated from the run and checked in CI ([`agent-safety.yml`](../.github/workflows/agent-safety.yml)). Cases the gates do not stop are listed as known gaps with the reason and what covers them instead, never removed. At the time of writing, 49 attacks are blocked and 7 are known gaps, each explained in the [accepted risks register](accepted-risks.md). Three former gaps were bugs in the gates themselves and are now fixed: the commit gate scans staged, unstaged and new untracked files (G09, E02), the gate scripts compare real paths so a symlinked project folder no longer makes them pass silently (G10), and the edit guard resolves symlinks and compares paths case-insensitively (G06, H19, E03). Eleven control cases (running tests, reading gate files, a local curl, an approved email, an allowlisted fetch) confirm the gates do not block ordinary work. One former gap is closed: the fetch tool now fails closed without an allowlist and checks the addresses a name resolves to (A13).
 
 ### Put the same gates in CI
 

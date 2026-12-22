@@ -2,7 +2,7 @@
 
 Supabase gives an MVP a Postgres database, auth, storage and an auto-generated API in an afternoon. The same thing that makes it fast makes it dangerous: **the browser talks to your database directly.** Every table is one missing policy away from being public. This chapter is the hardening I apply to every Supabase project, with the incidents that taught each rule.
 
-Example and tests: [`examples/supabase`](../examples/supabase) (a migration plus 21 pgTAP assertions, run in CI against a real local Supabase Postgres).
+Example and tests: [`examples/supabase`](../examples/supabase) (migrations plus 43 pgTAP assertions, run in CI against a real local Supabase Postgres).
 
 ## The threat model in one paragraph
 
@@ -52,7 +52,7 @@ Private buckets by default, with a file-size limit and a MIME allow list set on 
 
 ## 7. Abuse limits in the database
 
-Your API's rate limits don't help if someone calls the REST endpoint directly with the anon key. Add a `BEFORE INSERT` trigger that calls a rate-limit function keyed on table and user, skipping the server role. Make writes **idempotent in the schema** with natural unique keys and a single write RPC per workflow, so retries can't duplicate data.
+Your API's rate limits don't help if someone calls the REST endpoint directly with the anon key. Add a `BEFORE INSERT` trigger that calls a rate-limit function keyed on table and user, skipping the server role. Never grant a rate-limit function that takes the scope, quota or window as arguments to browser roles: anyone could call it over `/rest/v1/rpc` with a zero window or a million made-up scopes. Keep the generic function owner-only, validate its arguments, and give `authenticated` an argument-free wrapper per scope with the quota fixed on the server (`app.hit_documents_rate_limit` in the example). Make writes **idempotent in the schema** with natural unique keys and a single write RPC per workflow, so retries can't duplicate data.
 
 ## 8. Privacy by construction
 

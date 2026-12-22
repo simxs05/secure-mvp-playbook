@@ -175,7 +175,7 @@
       "fields": ["key"],
       "purpose": "Database-level rate limit per user; the key contains the user ID.",
       "lawfulBasis": "Legitimate interests (Art. 6(1)(f)).",
-      "retention": "app.purge_rate_hits(interval) deletes old rows (default older than 1 day); only the server role can run it, and the example does not schedule it."
+      "retention": "Each rate-limit hit deletes the caller's own expired windows for that scope, so about one row per scope and user remains. app.purge_rate_hits(interval) deletes all old rows (default older than 1 day); only the server role can run it, and the example does not schedule it."
     },
     {
       "example": "supabase",
