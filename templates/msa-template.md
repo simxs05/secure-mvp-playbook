@@ -40,7 +40,7 @@
 
 4.3 Late amounts carry statutory interest for late payment in commercial transactions under the governing law, plus any fixed compensation for recovery costs the law provides.
 
-*Drafting note: in the EU, B2B payment terms over 60 days must be expressly agreed and not grossly unfair (Directive 2011/7/EU).*
+*Drafting note: in the EU, B2B payment terms over 60 days must be expressly agreed and not grossly unfair (Directive 2011/7/EU, Art. 3(5)); statutory interest is the reference rate plus at least 8 points (Art. 2(5)) and fixed compensation is at least €40 (Art. 6). Greece: name Law 4152/2013 subparagraph Ζ. US: no federal rule; state law sets any cap on contractual interest, so state a rate only after checking it with a lawyer. See [greece.md](../docs/legal/greece.md#5-contract-law-points), [eu.md](../docs/legal/eu.md#late-payment), [us.md](../docs/legal/us.md).*
 
 4.4 If an invoice is more than [7 / 14] days overdue, Provider may, after [5] days' written notice, pause the services until payment. Pausing never includes deleting Client data or disabling Client's live systems.
 
@@ -125,6 +125,8 @@ During the Agreement and for [6 / 12] months after, neither party will directly 
 13.1 **Independent contractor.** Nothing creates employment, partnership or agency.
 
 13.2 **Governing law and courts.** This Agreement is governed by the laws of [COUNTRY / STATE]. The courts of [CITY] have exclusive jurisdiction [OR: disputes go to arbitration under [RULES] seated in [CITY]].
+
+*Drafting note on governing law: Greece: "Greek law; the courts of Athens". EU cross-border B2B: pick one party's law and courts; with consumers their mandatory local protections apply anyway. US client: they will usually ask for their state's law and courts; keep the liability cap and the negotiation step in 13.3. Background: [greece.md](../docs/legal/greece.md#7-clause-snippets), [eu.md](../docs/legal/eu.md), [us.md](../docs/legal/us.md#governing-law). For a US client that is a CCPA "business", add the [CCPA service provider addendum](ccpa-service-provider-addendum.md).*
 
 13.3 **Disputes.** Before starting proceedings, a party gives written notice of the dispute and the parties try in good faith to resolve it for [15] days.
 
