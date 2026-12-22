@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { randomToken, sha256Hex, timingSafeEqual } from "../src/crypto";
 import { checkCsrf } from "../src/csrf";
 import { sessionCookie } from "../src/session";
@@ -18,6 +18,27 @@ describe("crypto", () => {
   it("compares in constant time", () => {
     expect(timingSafeEqual("same", "same")).toBe(true);
     expect(timingSafeEqual("same", "sam")).toBe(false);
+  });
+  it("treats strings of different lengths as different, even when the extra characters are NUL", () => {
+    // The byte loop pads the shorter input with 0, so only the length term can tell these apart.
+    expect(timingSafeEqual("abc", "abc\u0000")).toBe(false);
+    expect(timingSafeEqual("", "\u0000")).toBe(false);
+  });
+  it("draws tokens from crypto.getRandomValues (a CSPRNG), never Math.random", () => {
+    // ASVS 5.0 6.5.3 and 11.5.1. Length and uniqueness can't tell a CSPRNG from Math.random, so the
+    // generator is replaced with a known one: the token must be built from exactly its bytes.
+    const rng = vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint8Array) => a.fill(0xab)) as never);
+    const weak = vi.spyOn(Math, "random");
+    try {
+      const expected = btoa(String.fromCharCode(...new Uint8Array(32).fill(0xab))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      expect(randomToken()).toBe(expected);
+      expect(rng).toHaveBeenCalledTimes(1);
+      expect(weak).not.toHaveBeenCalled();
+    } finally {
+      rng.mockRestore();
+      weak.mockRestore();
+    }
+    expect(randomToken()).not.toBe(randomToken()); // the real generator is back
   });
 });
 

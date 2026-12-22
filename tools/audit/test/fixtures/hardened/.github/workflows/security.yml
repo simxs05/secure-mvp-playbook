@@ -1,0 +1,10 @@
+# Fixture only: GitHub runs workflows from the repository root, never from this folder.
+name: security
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "gitleaks, dependency-review and codeql would run here"

@@ -1,0 +1,178 @@
+{
+  "/client/v4/zones/0123456789abcdef0123456789abcdef": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "0123456789abcdef0123456789abcdef",
+        "name": "example.com",
+        "status": "active"
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/ssl": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "ssl",
+        "value": "strict",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/always_use_https": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "always_use_https",
+        "value": "on",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/min_tls_version": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "min_tls_version",
+        "value": "1.2",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/security_header": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "security_header",
+        "value": {
+          "strict_transport_security": {
+            "enabled": true,
+            "max_age": 31536000,
+            "include_subdomains": true,
+            "preload": true,
+            "nosniff": true
+          }
+        },
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/settings/browser_check": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "id": "browser_check",
+        "value": "on",
+        "editable": true,
+        "modified_on": null
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dnssec": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "status": "active"
+      }
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=TXT&name=_dmarc.example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+        {
+          "id": "0",
+          "type": "TXT",
+          "name": "_dmarc.example.com",
+          "content": "\"v=DMARC1; p=reject; rua=mailto:dmarc@example.com\"",
+          "proxied": false,
+          "ttl": 1
+        }
+      ]
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=TXT&name=example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+        {
+          "id": "0",
+          "type": "TXT",
+          "name": "example.com",
+          "content": "\"v=spf1 include:_spf.example.net \" \"-all\"",
+          "proxied": false,
+          "ttl": 1
+        },
+        {
+          "id": "1",
+          "type": "TXT",
+          "name": "example.com",
+          "content": "google-site-verification=abc",
+          "proxied": false,
+          "ttl": 1
+        }
+      ]
+    }
+  },
+  "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?type=CAA&name=example.com": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+        {
+          "id": "0",
+          "type": "CAA",
+          "name": "example.com",
+          "content": "0 issue \"letsencrypt.org\"",
+          "proxied": false,
+          "ttl": 1
+        }
+      ]
+    }
+  },
+  "/client/v4/accounts/fedcba9876543210fedcba9876543210/workers/scripts/app/subdomain": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+        "enabled": false,
+        "previews_enabled": false
+      }
+    }
+  }
+}

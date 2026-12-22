@@ -1,9 +1,14 @@
 version: 2
+# Cooldown: version updates wait until a release is 7 days old, the same window scripts/dep-policy.mjs
+# enforces on pull requests (most hijacked releases are caught and pulled within days).
+# Security updates ignore the cooldown, so a fix for a known vulnerability still arrives at once.
 updates:
   - package-ecosystem: npm
     directories: ["/examples/worker", "/examples/vercel", "/examples/privacy-audit"]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       dev-dependencies:
         dependency-type: development
@@ -16,7 +21,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # One PR for all action bumps; each one still changes a pinned SHA you can read in the diff.
+      github-actions:
+        patterns: ["*"]
   - package-ecosystem: pip
     directory: /tools/asvs-mapping
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

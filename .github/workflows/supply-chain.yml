@@ -1,0 +1,56 @@
+name: supply-chain
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Dependency policy as code (docs/27-supply-chain.md): scripts/dep-policy.mjs against
+# security/dependency-policy.json. Offline checks on every run; registry checks (publish age,
+# deprecation) only on pull requests that change a lockfile, and only for the packages they add or change.
+# Read-only token; actions pinned to full commit SHAs.
+permissions:
+  contents: read
+jobs:
+  dep-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the review list compares each lockfile with the target branch
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Tests for the supply-chain scripts
+        run: node --test scripts/test/dep-policy.test.mjs scripts/test/sbom.test.mjs scripts/test/hygiene-issue.test.mjs
+
+      - name: Offline policy (and the list of new packages on a pull request)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }} # passed through env, never interpolated into the script
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            node scripts/dep-policy.mjs --base "origin/$BASE_REF" --md "$RUNNER_TEMP/dep-policy.md"
+          else
+            node scripts/dep-policy.mjs --md "$RUNNER_TEMP/dep-policy.md"
+          fi
+
+      - name: Did this pull request change a lockfile?
+        id: lockfiles
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*package-lock.json')
+          echo "$changed"
+          if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Registry checks on new and changed packages (publish age, deprecation)
+        if: steps.lockfiles.outputs.changed == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/dep-policy.mjs --base "origin/$BASE_REF" --online --md "$RUNNER_TEMP/dep-policy.md"
+
+      - name: Summary
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/dep-policy.md" ]; then cat "$RUNNER_TEMP/dep-policy.md" >> "$GITHUB_STEP_SUMMARY"; fi

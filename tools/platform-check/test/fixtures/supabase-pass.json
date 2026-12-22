@@ -1,0 +1,97 @@
+{
+  "/v1/projects/abcdefghijklmnopqrst/config/auth": {
+    "status": 200,
+    "body": {
+      "password_hibp_enabled": true,
+      "password_min_length": 12,
+      "external_email_enabled": true,
+      "mailer_autoconfirm": false,
+      "jwt_exp": 3600,
+      "mfa_totp_enroll_enabled": true,
+      "mfa_totp_verify_enabled": true,
+      "mfa_web_authn_enroll_enabled": false,
+      "mfa_web_authn_verify_enabled": false,
+      "site_url": "https://app.example.com",
+      "uri_allow_list": "https://app.example.com,https://app.example.com/,http://localhost:3000/**",
+      "refresh_token_rotation_enabled": true,
+      "external_anonymous_users_enabled": false,
+      "mailer_secure_email_change_enabled": true,
+      "security_captcha_enabled": true,
+      "smtp_pass": "fixture-smtp-password-must-never-print",
+      "external_google_secret": "fixture-google-secret-must-never-print"
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/network-restrictions": {
+    "status": 200,
+    "body": {
+      "entitlement": "allowed",
+      "status": "applied",
+      "config": {
+        "dbAllowedCidrs": [
+          "203.0.113.0/24"
+        ],
+        "dbAllowedCidrsV6": []
+      }
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/ssl-enforcement": {
+    "status": 200,
+    "body": {
+      "currentConfig": {
+        "database": true
+      },
+      "appliedSuccessfully": true
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/database/backups": {
+    "status": 200,
+    "body": {
+      "region": "eu-central-1",
+      "walg_enabled": true,
+      "pitr_enabled": true,
+      "backups": []
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/postgrest": {
+    "status": 200,
+    "body": {
+      "db_schema": "public",
+      "max_rows": 1000,
+      "jwt_secret": "fixture-jwt-secret-must-never-print"
+    }
+  },
+  "/v1/projects/abcdefghijklmnopqrst/storage/buckets": {
+    "status": 200,
+    "body": [
+      {
+        "id": "avatars",
+        "name": "avatars",
+        "owner": "",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "public": false
+      }
+    ]
+  },
+  "/v1/projects/abcdefghijklmnopqrst/advisors/security": {
+    "status": 200,
+    "body": {
+      "lints": [
+        {
+          "name": "auth_otp_long_expiry",
+          "title": "OTP long expiry",
+          "level": "WARN",
+          "facing": "EXTERNAL",
+          "categories": [
+            "SECURITY"
+          ],
+          "description": "",
+          "detail": "",
+          "remediation": "",
+          "metadata": {},
+          "cache_key": "x"
+        }
+      ]
+    }
+  }
+}

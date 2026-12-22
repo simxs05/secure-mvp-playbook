@@ -58,6 +58,8 @@ If your product stores customers' third-party credentials, encrypt each one at r
 - [ ] Customer credentials encrypted at rest with a runtime-only key
 - [ ] Rotation schedule written down; two-key overlap supported
 
+See also: [chapter 28](28-team-secrets-and-access.md) for sharing secrets in a team, secret managers compared and giving AI agents access.
+
 ---
 
 [← CSRF and security headers](05-csrf-and-headers.md) · [Contents](../README.md#contents) · [Forms and abuse →](07-forms-and-abuse.md)

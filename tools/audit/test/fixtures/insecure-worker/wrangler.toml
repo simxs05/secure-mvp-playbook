@@ -1,0 +1,13 @@
+name = "insecure-worker-fixture"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Deliberately insecure audit fixture: a secret as a plain var. The value is FAKE.
+[vars]
+APP_ORIGIN = "https://app.example.com"
+WEBHOOK_SECRET = "FAKE-not-a-real-secret-0000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fixture"
+database_id = "00000000-0000-0000-0000-000000000000"

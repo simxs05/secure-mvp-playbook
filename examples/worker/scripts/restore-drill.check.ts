@@ -44,6 +44,7 @@ describe("restore drill", () => {
     const expected = JSON.parse(drill.EXPECTED_COUNTS) as Record<string, number>;
     expect(Object.keys(expected).length).toBeGreaterThan(0);
     for (const [table, n] of Object.entries(expected)) {
+      // audit: allow sql-string-interpolation -- table names come from the drill's own EXPECTED_COUNTS, quotes stripped; no user input
       expect({ table, rows: await env.DB.prepare(`SELECT COUNT(*) AS n FROM "${table.replace(/"/g, "")}"`).first("n") }).toEqual({ table, rows: n });
     }
   });

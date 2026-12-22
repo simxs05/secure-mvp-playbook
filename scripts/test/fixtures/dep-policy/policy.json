@@ -1,0 +1,11 @@
+{
+  "registry": "https://registry.npmjs.org/",
+  "minPublishAgeDays": 7,
+  "installScripts": {
+    "allow": [
+      { "name": "esbuild", "reason": "checks its platform binary only" },
+      { "name": "unused-thing", "reason": "left over from an old dependency" }
+    ]
+  },
+  "deprecated": { "allow": [{ "name": "old-but-fine", "reason": "kept on purpose until the next major" }] }
+}

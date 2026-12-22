@@ -2,13 +2,14 @@
 
 The earlier chapters say what to do. This one makes the most important rules machine-checked, so a change cannot quietly undo them. That matters more once an AI coding agent writes part of your code ([chapter 23](23-ai-agents-and-mcp.md)): an agent that hits an error will sometimes "fix" it by turning RLS off, skipping a test or adding `'unsafe-inline'` to the CSP, and then describe the change as a small fix. A human reviewer can miss that in a long diff. A script does not get tired.
 
-This repo has three gates, all plain Node scripts with no dependencies, run by [`.github/workflows/security-gates.yml`](../.github/workflows/security-gates.yml):
+This repo has four gates, all plain Node scripts with no dependencies. The first three run in [`.github/workflows/security-gates.yml`](../.github/workflows/security-gates.yml), the mutation run in [`.github/workflows/mutation.yml`](../.github/workflows/mutation.yml):
 
 | Gate | Script | What it checks | When it runs |
 | --- | --- | --- | --- |
 | Invariants | [`scripts/check-invariants.mjs`](../scripts/check-invariants.mjs) | Every rule in [`security/invariants.json`](../security/invariants.json) names tests that really exist, with the exact title, and are not skipped | Every push and pull request |
 | Diff guard | [`scripts/security-diff-guard.mjs`](../scripts/security-diff-guard.mjs) | The lines a pull request adds (and some it removes) contain no known dangerous pattern | Every pull request |
 | Evidence | [`scripts/security-evidence.mjs`](../scripts/security-evidence.mjs) | Runs the test suites, then reports each invariant as pass, fail or unknown, with the commit and date | Every push and pull request; the report is uploaded as the `security-evidence` artifact |
+| Mutation | [`scripts/mutate-security.mjs`](../scripts/mutate-security.mjs) | Removes or weakens one security control at a time in the Worker example and requires the test suite to fail every time | Weekly, on demand, and on pull requests that change the Worker source or tests. Every push checks that the mutant list still matches the code (`--check`) |
 
 Run them locally before you push:
 
@@ -17,13 +18,14 @@ node scripts/check-invariants.mjs
 node scripts/security-diff-guard.mjs              # compares with origin/main; --base <ref> for another branch
 node scripts/security-diff-guard.mjs --worktree   # also scans uncommitted changes to tracked files
 node --test scripts/test/*.test.mjs               # the gates' own tests
+node scripts/mutate-security.mjs                  # mutation run (needs npm ci in examples/worker; about 2 minutes)
 ```
 
 ## 1. Invariants: rules that name their tests
 
 **What goes wrong.** A rule written only in a document ("every table has RLS") is checked once, by whoever wrote it. Six months later a migration adds a table, nobody re-reads the document, and the rule is false. Or the test that proved it gets renamed, deleted or skipped, and nobody notices that the rule now has no proof.
 
-**The fix.** [`security/invariants.json`](../security/invariants.json) lists 29 invariants. Each one has an `id`, a `title`, a `rationale`, a `severity`, the [ASVS 5.0](asvs-mapping.md) requirements it supports, and its `evidence`: the suite, file and exact test title of every test that fails if the rule breaks. For example, `SEC-001` (every table has RLS enabled and forced) points at two pgTAP assertions in `examples/supabase/supabase/tests/security.test.sql`.
+**The fix.** [`security/invariants.json`](../security/invariants.json) lists 31 invariants. Each one has an `id`, a `title`, a `rationale`, a `severity`, the [ASVS 5.0](asvs-mapping.md) requirements it supports, and its `evidence`: the suite, file and exact test title of every test that fails if the rule breaks. For example, `SEC-001` (every table has RLS enabled and forced) points at two pgTAP assertions in `examples/supabase/supabase/tests/security.test.sql`.
 
 `check-invariants.mjs` fails the build when:
 - an evidence file does not exist, or sits outside its suite's folder;
@@ -70,11 +72,19 @@ The diff guard flags any removed invariant or evidence entry, and the `security-
 | `dynamic-code` | `eval(` and `new Function(` | Code |
 | `no-verify` | `--no-verify` (skipping git hooks) | Config and code |
 | `test-skip-only` | `.skip(`, `.only(`, `xit(`, `fit(` and similar | Test files |
-| `cors-wildcard-credentials` | `Access-Control-Allow-Origin: *` (or a CORS `origin: true`) added in the same file as allowing credentials | Config and code |
+| `cors-wildcard-credentials` | `Access-Control-Allow-Origin: *`, a CORS `origin: true`, an `origin` callback that always answers `true`, or `Access-Control-Allow-Origin` set straight from the request's `Origin` header, added in the same file as allowing credentials | Config and code |
+| `rls-open-policy` | A `create policy` or `alter policy` with `using (true)` or `with check (true)` (or `1 = 1`) for `anon`, `authenticated`, `public`, or with no `to` clause (which means public). Policies for `service_role` pass | SQL |
+| `security-definer-search-path` | A `create function` or `alter function` with `security definer` and no `set search_path` outside the function body. Dollar-quoted bodies are skipped, so text inside them neither triggers nor satisfies the rule | SQL |
+| `service-role-in-client` | `SUPABASE_SERVICE_ROLE_KEY`, `serviceRoleKey`, `service_role_key` or an `sb_secret_` key in `app/**/page.*`, `components/`, `hooks/`, or a file whose added lines include `"use client"` | Code, not tests |
+| `insecure-random` | `Math.random()` on a line where it, or the two added lines around it, names a token, secret, password, nonce, salt, session, CSRF value, code, key or id. `Math.random()` for jitter or animation passes | Code, not tests |
+| `jwt-verify-weak` | `jwt.verify(...)` without an `algorithms` option, `algorithms: ["none"]`, or `ignoreExpiration: true` | Code, not tests |
+| `tls-verify-disabled` | `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `strictSSL: false`, `strict-ssl=false` in `.npmrc`, `InsecureSkipVerify: true`, `verify=False`, `curl -k` or `--insecure` | Config and code, not tests |
 | `verify-removed` | More calls to `verify...()`, `timingSafeEqual()`, `checkCsrf()`, `isAuthorizedCron()` or `constructEvent()` removed than added across the whole diff. Moving a call to another file is fine | Code, SQL |
 | `invariant-removed`, `evidence-removed` | An invariant id or an evidence test removed from `security/invariants.json` and not added back | That file |
 
 Markdown and other prose files are not scanned, so documentation can name these patterns. Diff fixtures (`.diff`, `.patch`) are not scanned either.
+
+**Regex, not a parser.** The guard has no dependencies, so it reads text, not syntax trees (the TypeScript compiler is only installed inside the examples, not at the repo root where the guard runs). The SQL rules split statements with a small scanner that understands quotes, comments and dollar-quoted function bodies; the code rules match lines and, for `jwt.verify` and `insecure-random`, a few neighbouring lines. Known blind spots: a CORS origin reflected through a variable (`const o = req.headers.get("Origin")` on one line, used on another), a service-role key reached through a helper imported into a client file (the bundle scan in [`examples/vercel`](../examples/vercel) catches the result instead), a `Math.random()` result stored under an innocent name and used as a token later, an existing file that already says `"use client"` above the changed lines, and `search_path` fixed in a separate `alter function` statement (flagged; add an allow comment or set it inline). Each rule has failing and passing fixtures in `scripts/test/fixtures/guard/`.
 
 ### Exceptions
 
@@ -102,7 +112,37 @@ The output is `security-evidence.json` (machine-readable) and `security-evidence
 
 The pgTAP suite runs in the `supabase` job of [`test.yml`](../.github/workflows/test.yml), not in the evidence job, so the database invariants (`SEC-001` to `SEC-009`, and parts of `SEC-022` and `SEC-023`) show as **unknown** in the evidence report. Those tests still gate every pull request through `test.yml`. The script accepts verbose pgTAP output with `--tap supabase=<file>` if you capture it; check the current Supabase CLI docs for how.
 
-## 4. Data inventory
+## 4. Mutation testing: do the security tests notice a removed check?
+
+**What goes wrong.** A test can pass for the wrong reason. The session test that checks "too old" sessions expire uses a time past both the idle and the absolute limit, so deleting the absolute limit changes nothing it can see. A token test checks length and uniqueness, which `Math.random()` also satisfies. Coverage numbers do not show this: the line ran, it just was not checked.
+
+**The fix.** [`scripts/mutate-security.mjs`](../scripts/mutate-security.mjs) applies a curated list of security mutants from [`scripts/security-mutants.json`](../scripts/security-mutants.json), one at a time, and runs the whole Worker suite for each. Every mutant must be **killed** (some test fails). A mutant that **survives** is a control nobody would notice disappearing, and the job fails. Each entry names the file, an exact search string, the replacement and why it matters, for example:
+
+```json
+{
+  "id": "api-key-revoke-cross-tenant",
+  "file": "src/api-keys.ts",
+  "search": "WHERE id = ?1 AND tenant_id = ?2 AND revoked_at IS NULL\").bind(keyId, tenantId, now)",
+  "replace": "WHERE id = ?1 AND (tenant_id = ?2 OR 1) AND revoked_at IS NULL\").bind(keyId, tenantId, now)",
+  "why": "One tenant's admin could revoke another tenant's keys (broken tenant isolation)."
+}
+```
+
+The mutants cover CSRF (each layer), constant-time comparison, the token generator (including a `Math.random()` swap), session hashing, cookie flags and both timeouts, webhook signature and replay window, the admin routes' session and CSRF checks, single-use and expiring links, rate limits and the cost cap, API key secret, revocation, expiry, scope and tenant filters, invite role checks, email binding, single use and expiry, upload size, type, storage key and download headers, log redaction patterns, alert transport, security headers, Turnstile and redirect handling. `node scripts/mutate-security.mjs --list` prints them.
+
+Safety and honesty rules built into the harness:
+- **The source tree is never written.** The project is copied to a temporary folder (with `node_modules` linked), mutants are applied to the copy, and the copy is deleted on success, on error and on `SIGINT` or `SIGTERM`. A crash cannot leave a mutated file behind.
+- **A mutant cannot rot.** If its search string is missing or appears more than once, the run stops with exit code 2 before anything runs. `--check` does only this, and runs on every push in `security-gates.yml`. When a refactor moves the code, update the search string; delete a mutant only when the control itself was removed.
+- **The baseline must pass first.** A suite that already fails would "kill" every mutant.
+- **A timeout counts as detected** but is reported separately.
+
+**Why not Stryker.** [Stryker's Vitest runner](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) supports only Vitest's own pools (threads, forks and their vm variants) and not browser mode, while the Worker suite runs inside the Workers runtime through `@cloudflare/vitest-pool-workers`, whose docs say it replaces Vitest's Node worker with workerd. A hand-curated list is also closer to the question that matters here: not "is every line checked" but "is every security control checked". Check the current Stryker docs if you want generic mutation testing on Node code.
+
+**What it found.** The first run of 67 mutants killed 60. The 7 survivors were real gaps, each now closed by a new test: the absolute session timeout, `Math.random()` tokens, the length check in `timingSafeEqual` (strings that differ only by trailing NUL characters compared equal without it), the tenant filter on the API key list, the accept-time check that an inviter still holds the invited role, the PEM private key redaction, and the HSTS max-age value. The current list has 72 mutants and all of them are killed.
+
+**Adding a control?** Add a mutant that removes it, run `node scripts/mutate-security.mjs --only <id>`, and make sure it is killed.
+
+## 5. Data inventory
 
 [`security/data-inventory.json`](../security/data-inventory.json) lists every personal-data field the examples store (from their migrations and source), with purpose, retention, suggested lawful basis and where it is stored, plus every third-party host the code contacts and from where (browser or server). Where the example code enforces no retention, the inventory says so instead of pretending.
 
@@ -116,6 +156,7 @@ It exits 1 if the page contacted a third-party host that the inventory does not 
 
 ## What the gates do NOT prove
 
+- **Mutation testing covers the mutants someone wrote.** All 72 being killed means those 72 changes are caught, not that every possible weakening is. It runs on the Worker example only.
 - **They check known patterns, not intent.** The diff guard reads lines. A regression written in a form it does not recognise (building the SQL string at runtime, a renamed verification function, a new framework's way of turning off CSRF) passes. Review still matters.
 - **An exception is a human decision.** The guard checks that a reason exists, not that the reason is true.
 - **A passing invariant means its tests passed on the example code.** It says nothing about your deployed app, your platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secret storage) or data already in production.
@@ -140,6 +181,7 @@ It exits 1 if the page contacted a third-party host that the inventory does not 
 - [ ] The evidence artifact for the release commit shows no `fail`, and every `unknown` is explained
 - [ ] `security/data-inventory.json` matches the migrations and the hosts the app really contacts; the privacy audit passes with `--inventory`
 - [ ] New security controls come with a test and an invariant in the same pull request
+- [ ] Every security mutant is killed, and new controls come with a mutant that removes them
 
 ## Further reading
 
@@ -147,4 +189,6 @@ OWASP ASVS 5.0 (the [mapping](asvs-mapping.md) in this repo) · OWASP Secure Cod
 
 ---
 
-[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md)
+[← AI agents and MCP](23-ai-agents-and-mcp.md) · [Contents](../README.md#contents) · [Threat model →](threat-model.md) · [Platform and runtime checks →](25-platform-and-runtime-checks.md)
+
+> Files under any `test/fixtures/` folder are reported as allowed, not as violations: they are deliberately insecure samples used to test the audit tool and the gates, and are never deployed. Review changes to them like any other code.

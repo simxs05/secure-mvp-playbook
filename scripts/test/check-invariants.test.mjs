@@ -55,7 +55,7 @@ describe("check-invariants", () => {
     const doc = JSON.parse(readFileSync(join(ROOT, "security/invariants.json"), "utf8"));
     const { errors, stats } = run(ROOT, doc);
     assert.deepEqual(errors, []);
-    assert.ok(stats.invariants >= 20 && stats.invariants <= 30, `expected 20 to 30 invariants, got ${stats.invariants}`);
+    assert.ok(stats.invariants >= 20 && stats.invariants <= 60, `expected 20 to 60 invariants, got ${stats.invariants}`);
   });
 
   test("a valid fixture passes and counts its evidence", () => {

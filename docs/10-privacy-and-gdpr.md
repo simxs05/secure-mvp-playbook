@@ -4,6 +4,8 @@ Practical engineering notes for products serving people in the EU. Not legal adv
 
 This chapter is about what your **system** does with personal data. For writing the privacy policy and terms pages users read, see [chapter 17](17-privacy-policy-and-terms.md).
 
+In this repo: users outside the EU, see [privacy law deltas](privacy-jurisdictions.md) (UK, California and other US states, Brazil, India, Canada, Switzerland); provider settings in [privacy-by-default providers](privacy-by-default-providers.md); a generated data-flow diagram and record of processing in [`docs/privacy-generated/`](privacy-generated/) ([`tools/privacy-docs`](../tools/privacy-docs), drift-checked in CI); the daily retention job with proof in the audit log in [`examples/worker`](../examples/worker/README.md#proof-that-retention-ran).
+
 ## What goes wrong
 
 - The privacy policy, copied from a template, mentions cookies and processors you don't use and misses the ones you do.

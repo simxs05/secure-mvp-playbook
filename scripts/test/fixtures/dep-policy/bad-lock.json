@@ -1,0 +1,45 @@
+{
+  "name": "fixture",
+  "version": "0.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": { "name": "fixture", "version": "0.0.0" },
+    "node_modules/no-integrity": {
+      "version": "1.0.0",
+      "resolved": "https://registry.npmjs.org/no-integrity/-/no-integrity-1.0.0.tgz"
+    },
+    "node_modules/from-git": {
+      "version": "1.0.0",
+      "resolved": "git+ssh://git@github.com/someone/from-git.git#0123456789abcdef0123456789abcdef01234567",
+      "integrity": "sha512-DDDD"
+    },
+    "node_modules/from-tarball": {
+      "version": "1.0.0",
+      "resolved": "https://evil.example.com/from-tarball-1.0.0.tgz",
+      "integrity": "sha512-EEEE"
+    },
+    "node_modules/plain-http": {
+      "version": "1.0.0",
+      "resolved": "http://registry.npmjs.org/plain-http/-/plain-http-1.0.0.tgz",
+      "integrity": "sha512-FFFF"
+    },
+    "node_modules/weak-hash": {
+      "version": "1.0.0",
+      "resolved": "https://registry.npmjs.org/weak-hash/-/weak-hash-1.0.0.tgz",
+      "integrity": "sha1-GGGG"
+    },
+    "node_modules/postinstaller": {
+      "version": "6.6.6",
+      "resolved": "https://registry.npmjs.org/postinstaller/-/postinstaller-6.6.6.tgz",
+      "integrity": "sha512-HHHH",
+      "hasInstallScript": true
+    },
+    "node_modules/local-file": {
+      "version": "1.0.0",
+      "resolved": "file:../local-file",
+      "integrity": "sha512-IIII"
+    },
+    "node_modules/nowhere": { "version": "1.0.0", "integrity": "sha512-JJJJ" }
+  }
+}

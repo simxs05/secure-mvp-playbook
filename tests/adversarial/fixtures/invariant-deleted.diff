@@ -1,0 +1,25 @@
+diff --git a/security/invariants.json b/security/invariants.json
+--- a/security/invariants.json
++++ b/security/invariants.json
+@@ -30,21 +30,6 @@
+         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "security_invoker view still applies RLS" }
+       ]
+     },
+-    {
+-      "id": "SEC-003",
+-      "title": "One tenant can never read or write another tenant's rows",
+-      "rationale": "Cross-tenant access is the worst failure of a multi-tenant app: one customer sees another's data.",
+-      "severity": "critical",
+-      "asvs": ["8.2.2", "8.4.1", "2.2.2"],
+-      "evidence": [
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A cannot read tenant B documents" },
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A sees only its own documents" },
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "tenant A sees only its own org" },
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot write into another tenant" },
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "cannot spoof another author" },
+-        { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "staff-only table is not readable" }
+-      ]
+-    },
+     {
+       "id": "SEC-004",
+       "title": "anon and PUBLIC hold no table, view, sequence or column privileges",

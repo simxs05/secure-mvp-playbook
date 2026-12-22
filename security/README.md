@@ -4,7 +4,7 @@ Machine-readable security rules for this repo. The full explanation is in [chapt
 
 | File | What it is | Checked by |
 | --- | --- | --- |
-| [`invariants.json`](invariants.json) | 29 security invariants. Each has an id, title, rationale, severity, ASVS 5.0 ids (only ones listed in [`docs/asvs-mapping.md`](../docs/asvs-mapping.md)) and `evidence`: the suite, file and exact title of each test that fails if the rule breaks | [`scripts/check-invariants.mjs`](../scripts/check-invariants.mjs) (tests exist and are not skipped), [`scripts/security-evidence.mjs`](../scripts/security-evidence.mjs) (tests ran and passed), [`scripts/security-diff-guard.mjs`](../scripts/security-diff-guard.mjs) (entries are not removed) |
+| [`invariants.json`](invariants.json) | 31 security invariants. Each has an id, title, rationale, severity, ASVS 5.0 ids (only ones listed in [`docs/asvs-mapping.md`](../docs/asvs-mapping.md)) and `evidence`: the suite, file and exact title of each test that fails if the rule breaks | [`scripts/check-invariants.mjs`](../scripts/check-invariants.mjs) (tests exist and are not skipped), [`scripts/security-evidence.mjs`](../scripts/security-evidence.mjs) (tests ran and passed), [`scripts/security-diff-guard.mjs`](../scripts/security-diff-guard.mjs) (entries are not removed) |
 | [`data-inventory.json`](data-inventory.json) | Every personal-data field in the examples with purpose, retention, suggested lawful basis and where it is stored, plus the allowed third-party hosts | [`examples/privacy-audit`](../examples/privacy-audit) with `--inventory` (fails on any browser-side host not listed) |
 
 ## Rules for changing these files

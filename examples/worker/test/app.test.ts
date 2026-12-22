@@ -86,7 +86,9 @@ describe("signup with double opt-in", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
     expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-    expect(res.headers.get("Strict-Transport-Security")).toMatch(/^max-age=\d+/);
+    const hsts = res.headers.get("Strict-Transport-Security") ?? "";
+    expect(Number(hsts.match(/^max-age=(\d+)/)?.[1] ?? 0)).toBeGreaterThanOrEqual(31_536_000); // ASVS 5.0 3.4.1: at least one year
+    expect(hsts).toContain("includeSubDomains");
     expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(res.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
   });
@@ -240,6 +242,33 @@ describe("admin: magic link, session, CSRF, audit log", () => {
     const { cookie, csrf } = await signIn();
     const res = await post("/api/admin/logout-all", {}, { Cookie: cookie, "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": csrf });
     expect(res.headers.get("Clear-Site-Data")).toBe('"cache", "cookies", "storage"');
+  });
+
+  it("ends a session at the absolute limit even while it is used within the idle limit", async () => {
+    const { cookie } = await signIn();
+    const req = () => new Request(ORIGIN, { headers: { Cookie: cookie } });
+    const start = (await env.DB.prepare("SELECT created_at FROM sessions").first<{ created_at: number }>())!.created_at;
+    let t = start;
+    while (t + IDLE_MS - 1 <= start + ABSOLUTE_MS) {
+      t += IDLE_MS - 1; // never idle long enough to expire
+      expect(await readSession(env.DB, req(), t)).not.toBeNull();
+    }
+    expect(await readSession(env.DB, req(), start + ABSOLUTE_MS + 1)).toBeNull(); // still active, but too old
+  });
+
+  it("shows only a page for GET /api/admin/verify: a link scanner's GET does not sign in or use the link", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO admins (id, email) VALUES ('adm_1', 'owner@example.com')").run();
+    await post("/api/admin/magic-link", { email: "owner@example.com", turnstile: "mock-pass" }, { "CF-Connecting-IP": crypto.randomUUID() });
+    const token = tokenFrom((await lastMailTo("owner@example.com"))!.body);
+    const page = await call(`/api/admin/verify?token=${token}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("Set-Cookie")).toBeNull();
+    expect(await page.text()).toContain('method="post"');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions").first("n")).toBe(0);
+    expect(await env.DB.prepare("SELECT used_at FROM magic_links WHERE token_hash = ?1").bind(await sha256Hex(token)).first("used_at")).toBeNull();
+    const res = await postForm("/api/admin/verify", { token }); // the person's click still works
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Set-Cookie")).toContain("__Host-sid=");
   });
 
   it("expires idle and too-old sessions", async () => {

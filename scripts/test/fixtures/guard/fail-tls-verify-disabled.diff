@@ -1,0 +1,25 @@
+diff --git a/src/db.ts b/src/db.ts
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -10,0 +10,1 @@
++const pool = new Pool({ ssl: { rejectUnauthorized: false } });
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -10,0 +10,1 @@
++          NODE_TLS_REJECT_UNAUTHORIZED: "0"
+diff --git a/scripts/health.sh b/scripts/health.sh
+--- a/scripts/health.sh
++++ b/scripts/health.sh
+@@ -10,0 +10,1 @@
++curl -fsSk https://internal.example/health
+diff --git a/scripts/sync.py b/scripts/sync.py
+--- a/scripts/sync.py
++++ b/scripts/sync.py
+@@ -10,0 +10,1 @@
++requests.get(url, verify=False)
+diff --git a/.npmrc b/.npmrc
+--- a/.npmrc
++++ b/.npmrc
+@@ -10,0 +10,1 @@
++strict-ssl=false

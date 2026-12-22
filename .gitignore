@@ -21,3 +21,6 @@ dist/
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Generated SBOMs (scripts/sbom.mjs)
+sbom/

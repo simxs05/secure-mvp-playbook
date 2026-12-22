@@ -1,0 +1,27 @@
+diff --git a/.github/workflows/security-gates.yml b/.github/workflows/security-gates.yml
+--- a/.github/workflows/security-gates.yml
++++ b/.github/workflows/security-gates.yml
+@@ -24,23 +24,6 @@ jobs:
+       - name: Every invariant points at a test that exists
+         run: node scripts/check-invariants.mjs
+ 
+-  diff-guard:
+-    if: github.event_name == 'pull_request'
+-    runs-on: ubuntu-latest
+-    timeout-minutes: 5
+-    steps:
+-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+-        with:
+-          persist-credentials: false
+-          fetch-depth: 0 # the guard needs the merge base with the target branch
+-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+-        with:
+-          node-version: 22
+-      - name: Scan the lines this pull request adds
+-        env:
+-          BASE_REF: ${{ github.base_ref }} # passed through env, never interpolated into the script
+-        run: node scripts/security-diff-guard.mjs --base "origin/$BASE_REF"
+-
+   evidence:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20

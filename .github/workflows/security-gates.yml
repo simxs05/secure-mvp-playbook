@@ -20,9 +20,11 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
+      - name: Every security mutant still matches the code it targets (the full run is in mutation.yml)
+        run: node scripts/mutate-security.mjs --check
 
   diff-guard:
     if: github.event_name == 'pull_request'
@@ -57,21 +59,21 @@ jobs:
         continue-on-error: true
         working-directory: examples/worker
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/worker.json"
       - name: Vercel tests (JSON results)
         id: vercel
         continue-on-error: true
         working-directory: examples/vercel
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vercel.json"
       - name: Privacy audit tests (TAP results)
         id: privacy
         continue-on-error: true
         working-directory: examples/privacy-audit
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx playwright install --with-deps chromium
           node --test --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/privacy-audit.tap" \

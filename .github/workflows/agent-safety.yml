@@ -1,0 +1,44 @@
+name: agent-safety
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+# The existing-app audit tool and the adversarial agent suite (docs/26-securing-an-existing-app.md,
+# tests/adversarial/README.md). Least privilege: the token can only read. Actions pinned to full commit SHAs.
+permissions:
+  contents: read
+jobs:
+  audit-tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Audit tool tests (fixtures with exact findings, examples must be clean)
+        run: node --test tools/audit/test/audit.test.mjs
+      - name: Audit this repository's examples (fails on any high or critical finding)
+        run: |
+          for ex in vercel worker supabase privacy-audit; do
+            node tools/audit/audit.mjs "examples/$ex" --inherit --fail-on high
+          done
+
+  adversarial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Adversarial agent suite (bad-agent diffs and hook payloads must be blocked; known gaps must stay declared)
+        run: node --test tests/adversarial/run.test.mjs
+      - name: Results table
+        if: always()
+        run: node tests/adversarial/run.mjs >> "$GITHUB_STEP_SUMMARY" || true
