@@ -14,8 +14,11 @@
  *     The token is an HMAC bound to tenant, user, tool, arguments and an expiry, so it cannot be reused
  *     for a different recipient or body.
  *  5. SSRF: URL arguments must be https on port 443, to a public host name (no IP literals in private,
- *     loopback, link-local or metadata ranges, no localhost or internal names), optionally from an
- *     allowlist, and the fetch never follows redirects.
+ *     loopback, link-local or metadata ranges, no localhost or internal names), on an allowlist of hosts.
+ *     With no allowlist the check fails closed, unless the clearly named dev-only opt-out
+ *     `allowAnyHostInDevelopment: true` is set. Before fetching, fetchForTool resolves the name over
+ *     DNS-over-HTTPS and refuses private, loopback, link-local or metadata answers. Redirects are never
+ *     followed.
  *  6. Output: anything the model or a tool returns is escaped before it is rendered, and Markdown images
  *     are dropped so a reply cannot make the browser call an attacker's URL.
  *
@@ -82,8 +85,10 @@ export interface GateContext {
   approval?: string;
   /** Secret values that must never appear in arguments (API keys the server holds, for example). */
   secrets?: string[];
-  /** If set, fetch_url may only reach these host names. */
+  /** fetch_url may only reach these host names. Required: with no allowlist every URL is refused. */
   allowedHosts?: string[];
+  /** Dev-only opt-out of the allowlist. Never set this in production; the address checks still apply. */
+  allowAnyHostInDevelopment?: boolean;
   now?: number;
 }
 
@@ -171,15 +176,47 @@ function ipv4Blocked(host: string): boolean {
   );
 }
 
+function ipv6Blocked(raw: string): boolean {
+  const h = raw.toLowerCase().replace(/^\[|\]$/g, "");
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(h);
+  if (mapped) return ipv4Blocked(mapped[1]);
+  if (h.startsWith("::ffff:")) return true; // mapped IPv4 in hex form: refuse rather than decode
+  return (
+    h === "::" || // unspecified
+    h === "::1" || // loopback
+    /^f[cd]/.test(h) || // unique local fc00::/7
+    /^fe[89a-f]/.test(h) || // link-local fe80::/10 and old site-local fec0::/10
+    h.includes(".") || // any other embedded IPv4 form
+    h.startsWith("ff") || // multicast
+    h.startsWith("64:ff9b:") || // NAT64, can map to any IPv4 address
+    h.startsWith("2001:db8:") || // documentation
+    h.startsWith("fd00:ec2::") // AWS IPv6 metadata endpoint (also inside fc00::/7)
+  );
+}
+
+/** True when a resolved address (IPv4 or IPv6, as text) is private, loopback, link-local, metadata or reserved. */
+export function addressBlocked(addr: string): boolean {
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) return ipv4Blocked(addr);
+  if (addr.includes(":")) return ipv6Blocked(addr);
+  return true; // not an address at all: fail closed
+}
+
 const BLOCKED_NAMES = /(^|\.)(localhost|local|internal|localdomain|home\.arpa)$|^metadata(\.google\.internal)?$/i;
+
+/** Who may be fetched. With no allowedHosts, nothing is, unless the dev-only opt-out is set. */
+export interface FetchPolicy {
+  allowedHosts?: string[];
+  /** Dev-only: allow any public host when no allowlist is configured. Never set this in production. */
+  allowAnyHostInDevelopment?: boolean;
+}
 
 /**
  * Checks a URL a model wants the server to fetch. The WHATWG URL parser normalises tricks like
  * http://2852039166/ or http://0xA9FEA9FE/ to 169.254.169.254 before the check runs.
- * Host names are not resolved here: Workers cannot see the resolved address, so name-based SSRF
- * (a public name pointing at a private IP) is handled by `allowedHosts`. Use it in production.
+ * Fails closed: if no allowedHosts list is configured, every URL is refused, so copying this code
+ * without configuring it is safe. Host names are not resolved here; fetchForTool does that.
  */
-export function checkFetchUrl(raw: string, allowedHosts?: string[]): { ok: true; url: URL } | { ok: false; reason: string } {
+export function checkFetchUrl(raw: string, policy: FetchPolicy = {}): { ok: true; url: URL } | { ok: false; reason: string } {
   let url: URL;
   try {
     url = new URL(raw);
@@ -194,20 +231,67 @@ export function checkFetchUrl(raw: string, allowedHosts?: string[]): { ok: true;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
     if (ipv4Blocked(host)) return { ok: false, reason: "private, loopback, link-local or reserved address" };
   } else if (!host.includes(".") || BLOCKED_NAMES.test(host)) return { ok: false, reason: "internal host name" };
-  if (allowedHosts && !allowedHosts.map((h) => h.toLowerCase()).includes(host)) return { ok: false, reason: "host not on the allowlist" };
+  const allowed = policy.allowedHosts ?? [];
+  if (allowed.length === 0 && policy.allowAnyHostInDevelopment !== true) return { ok: false, reason: "no allowedHosts configured (fail closed)" };
+  if (allowed.length > 0 && !allowed.map((h) => h.toLowerCase()).includes(host)) return { ok: false, reason: "host not on the allowlist" };
   return { ok: true, url };
 }
 
+/** Resolves a host name to its addresses. Throws or returns [] when it cannot. */
+export type Resolver = (host: string) => Promise<string[]>;
+
 /**
- * Fetches for the fetch_url tool: URL checked first, redirects never followed (a 3xx is an error, since
- * the Location could point anywhere), response capped in size.
+ * Default resolver: Cloudflare's DNS-over-HTTPS JSON API (GET https://cloudflare-dns.com/dns-query with
+ * accept: application/dns-json, documented at developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/
+ * make-api-requests/dns-json/). Asks for A and AAAA records and returns every address in the answers
+ * (CNAME records are skipped; the resolver follows them and includes the final A/AAAA records).
+ */
+export async function dohResolve(host: string, fetcher: typeof fetch = fetch): Promise<string[]> {
+  const out: string[] = [];
+  for (const type of ["A", "AAAA"]) {
+    const res = await fetcher(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`, {
+      headers: { accept: "application/dns-json" },
+    });
+    if (!res.ok) throw new Error(`DNS lookup failed: HTTP ${res.status}`);
+    const body = (await res.json()) as { Status?: number; Answer?: { type: number; data: string }[] };
+    if (body.Status !== 0 && body.Status !== 3) throw new Error(`DNS lookup failed: status ${body.Status}`);
+    for (const a of body.Answer ?? []) if (a.type === 1 || a.type === 28) out.push(a.data);
+  }
+  return out;
+}
+
+/** Resolves the host and refuses it if it has no address or any address is private, loopback, link-local or metadata. */
+export async function checkResolvedHost(host: string, resolver: Resolver = dohResolve): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return addressBlocked(host) ? { ok: false, reason: "private address" } : { ok: true };
+  let addrs: string[];
+  try {
+    addrs = await resolver(host);
+  } catch {
+    return { ok: false, reason: "DNS lookup failed (fail closed)" };
+  }
+  if (addrs.length === 0) return { ok: false, reason: "host did not resolve (fail closed)" };
+  const bad = addrs.find(addressBlocked);
+  if (bad) return { ok: false, reason: `host resolves to a private, loopback, link-local or metadata address (${bad})` };
+  return { ok: true };
+}
+
+/**
+ * Fetches for the fetch_url tool: URL checked first (fail closed without allowedHosts), the name resolved
+ * and every answer checked, redirects never followed (a 3xx is an error, since the Location could point
+ * anywhere), response capped in size.
+ *
+ * Limit: the runtime's fetch() resolves the name again on its own, so a DNS server that answers
+ * differently the second time (DNS rebinding) can still win the race. The allowlist is the control that
+ * holds against that; the DNS check catches names that point at private addresses outright.
  */
 export async function fetchForTool(
   raw: string,
-  opts: { allowedHosts?: string[]; maxBytes?: number; fetcher?: typeof fetch } = {},
+  opts: FetchPolicy & { maxBytes?: number; fetcher?: typeof fetch; resolver?: Resolver } = {},
 ): Promise<{ ok: true; status: number; text: string } | { ok: false; error: string }> {
-  const checked = checkFetchUrl(raw, opts.allowedHosts);
+  const checked = checkFetchUrl(raw, opts);
   if (!checked.ok) return { ok: false, error: `ssrf_blocked: ${checked.reason}` };
+  const resolved = await checkResolvedHost(checked.url.hostname.toLowerCase().replace(/\.$/, ""), opts.resolver);
+  if (!resolved.ok) return { ok: false, error: `ssrf_blocked: ${resolved.reason}` };
   const res = await (opts.fetcher ?? fetch)(checked.url.toString(), { redirect: "manual", headers: { accept: "text/html, text/plain" } });
   if (res.status >= 300 && res.status < 400) return { ok: false, error: "redirect_refused" };
   const max = opts.maxBytes ?? 256 * 1024;
@@ -288,7 +372,7 @@ export async function gateToolCall(call: unknown, ctx: GateContext): Promise<Gat
   if (containsSecret(a, ctx.secrets)) return { ok: false, error: "secret_in_args" };
   for (const [key, spec] of Object.entries(def.args)) {
     if (spec.type === "string" && spec.format === "https-url" && typeof a[key] === "string") {
-      const checked = checkFetchUrl(a[key] as string, ctx.allowedHosts);
+      const checked = checkFetchUrl(a[key] as string, ctx);
       if (!checked.ok) return { ok: false, error: "ssrf_blocked", detail: checked.reason };
     }
   }

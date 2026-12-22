@@ -18,12 +18,12 @@ Laid out under the headings of GDPR Art. 30(1). The Art. 30(5) exemption for org
 ### Cloudflare D1, table subscribers (example: worker)
 
 - **Purpose (b):** Newsletter with double opt-in; created_at and confirmed_at are the record of consent; status keeps the suppression list (unsubscribed, complained, bounced).
-- **Lawful basis (Art. 6):** Consent (Art. 6(1)(a)) for sending; legitimate interests (Art. 6(1)(f)) for keeping a suppression record so the address is never mailed again.
+- **Lawful basis (Art. 6):** Consent (Art. 6(1)(a)) for sending. Keeping a suppression record after an unsubscribe or complaint so the address is never mailed again: legal obligation (Art. 6(1)(c), honouring the objection under Art. 21(3) GDPR and the ePrivacy consent rule; the ICO's view) or, where a regulator does not accept that, legitimate interests (Art. 6(1)(f)). See docs/10-privacy-and-gdpr.md, "Why the suppression list survives an unsubscribe".
 - **Categories of data subjects (c):** **TODO:** who this data is about (customers, subscribers, admins...)
 - **Categories of personal data (c):** email, created_at, confirmed_at, status
 - **Recipients (d):** **TODO:** who receives this data; see the processor list below
 - **Transfers to third countries (e):** **TODO:** where the store is hosted, and the transfer mechanism if outside the EEA
-- **Retention (f):** Unconfirmed sign-ups (status pending) are deleted by the daily retention job (examples/worker/src/retention.ts) 5 days after their confirmation link expires, about 7 days after the last request. Other rows stay until deleted; suppressed addresses are kept on purpose.
+- **Retention (f):** Unconfirmed sign-ups (status pending) are deleted by the daily retention job (examples/worker/src/retention.ts) 5 days after their confirmation link expires, about 7 days after the last request. Other rows stay until deleted; suppressed addresses are kept on purpose, used only to prevent sending, and reviewed once a year (deleted if email marketing stops).
 - **Security measures (g):** Confirmation tokens are stored only as SHA-256 hashes (token_hash).
 - **Source in code:** examples/worker/migrations/0001_init.sql
 

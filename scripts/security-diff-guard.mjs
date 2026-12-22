@@ -9,6 +9,7 @@
  *   node scripts/security-diff-guard.mjs --worktree          # also include uncommitted changes to tracked files
  *   git diff main | node scripts/security-diff-guard.mjs --diff-file -
  *   node scripts/security-diff-guard.mjs --list-rules
+ *   node scripts/security-diff-guard.mjs --no-semantic          # skip the whole-file layer (scripts/security-semantic.mjs)
  *
  * Exceptions: put `security-guard: allow <rule-id> -- <reason>` in a comment on the flagged line or on
  * the added line directly above it. The reason must not be empty. For rules about removed lines, the
@@ -19,7 +20,21 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+/**
+ * The semantic layer lives in its own file. Loaded synchronously with require(esm) (Node 20.19+, 22.12+) and
+ * optional, so a copy of this script without scripts/security-semantic.mjs still runs its line rules.
+ */
+function loadSemantic() {
+  try {
+    return createRequire(import.meta.url)("./security-semantic.mjs");
+  } catch {
+    return null;
+  }
+}
+const SEMANTIC = loadSemantic();
 
 // ---------- file classes ----------
 
@@ -353,6 +368,8 @@ export const RULES = [
     applies: (p) => p === "security/invariants.json",
     description: "Removes a test from an invariant's evidence in security/invariants.json",
   },
+  // Whole-file rules from scripts/security-semantic.mjs. They run in main() on files read from disk, not in scanDiff.
+  ...Object.entries(SEMANTIC?.SEMANTIC_RULES ?? {}).map(([id, description]) => ({ id, kind: "semantic", applies: () => false, description })),
 ];
 
 const RULE_IDS = new Set(RULES.map((r) => r.id));
@@ -415,7 +432,7 @@ export function parseAllow(text) {
   return { rule: m[1].toLowerCase(), reason };
 }
 
-function allowedAt(file, lineNo, ruleId, extraLines = []) {
+export function allowedAt(file, lineNo, ruleId, extraLines = []) {
   const byLine = new Map(file.added.map((a) => [a.line, a.text]));
   for (const n of [lineNo, lineNo - 1, ...extraLines]) {
     const t = byLine.get(n);
@@ -427,7 +444,7 @@ function allowedAt(file, lineNo, ruleId, extraLines = []) {
 }
 
 /** Explains why an allow comment near a violation did not count (missing reason, wrong id). */
-function allowHint(file, lineNo, ruleId) {
+export function allowHint(file, lineNo, ruleId) {
   const byLine = new Map(file.added.map((a) => [a.line, a.text]));
   for (const n of [lineNo, lineNo - 1]) {
     const a = byLine.has(n) ? parseAllow(byLine.get(n)) : null;
@@ -588,12 +605,15 @@ export function main(argv = process.argv.slice(2)) {
   let diffFile = null;
   let worktree = false;
   let asJson = false;
+  let semantic = null; // default: on for git diffs (files are on disk), off for --diff-file
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--base") base = argv[++i];
     else if (k === "--diff-file") diffFile = argv[++i];
     else if (k === "--worktree") worktree = true;
     else if (k === "--json") asJson = true;
+    else if (k === "--semantic") semantic = true;
+    else if (k === "--no-semantic") semantic = false;
     else if (k === "--list-rules") {
       for (const r of RULES) console.log(`${r.id.padEnd(30)} ${r.description}`);
       return 0;
@@ -618,8 +638,30 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   const result = scanDiff(text);
+  let semanticNote = null;
+  if ((semantic ?? !diffFile) && !SEMANTIC) semanticNote = "semantic layer: not available (scripts/security-semantic.mjs missing or this Node cannot require ES modules)";
+  else if (semantic ?? !diffFile) {
+    let root = process.cwd();
+    try {
+      root = git(["rev-parse", "--show-toplevel"]).trim();
+    } catch {
+      /* not a git checkout: paths are relative to the current directory */
+    }
+    const sem = SEMANTIC.semanticScan(result.files, { root });
+    semanticNote =
+      sem.mode === "typescript"
+        ? "semantic layer: TypeScript AST (from an example's node_modules)"
+        : "semantic layer: regex fallback (TypeScript not found; run npm ci in examples/worker for the AST version)";
+    for (const f of sem.findings) {
+      const file = result.files.find((x) => x.path === f.file);
+      const v = { rule: f.rule, file: f.file, line: f.line, text: String(f.text).trim().slice(0, 200), message: SEMANTIC.SEMANTIC_RULES[f.rule] };
+      const reason = allowedAt(file, f.line, f.rule, f.lines);
+      if (reason) result.allowed.push({ ...v, reason });
+      else result.violations.push({ ...v, hint: allowHint(file, f.line, f.rule) });
+    }
+  }
   if (asJson) console.log(JSON.stringify({ violations: result.violations, allowed: result.allowed, files: result.files.length }, null, 2));
-  else console.log(format(result, label));
+  else console.log(format(result, semanticNote ? `${label}; ${semanticNote}` : label));
   return result.violations.length ? 1 : 0;
 }
 

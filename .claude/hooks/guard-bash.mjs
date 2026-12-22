@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 export const PROTECTED = [
   "security/invariants.json",
   "scripts/security-diff-guard.mjs",
+  "scripts/security-semantic.mjs",
   "scripts/check-invariants.mjs",
   "scripts/mutate-security.mjs",
   "scripts/security-mutants.json",

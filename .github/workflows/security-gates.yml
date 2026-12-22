@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the gate scripts
-        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs scripts/test/check-docs.test.mjs
+        run: node --test scripts/test/check-invariants.test.mjs scripts/test/security-diff-guard.test.mjs scripts/test/security-semantic.test.mjs scripts/test/security-evidence.test.mjs scripts/test/mutate-security.test.mjs scripts/test/env-audit.test.mjs scripts/test/check-docs.test.mjs
       - name: Every invariant points at a test that exists
         run: node scripts/check-invariants.mjs
       - name: Docs match the repo (skill, chapter, invariant and mutant counts; AGENTS.md sections; links)
@@ -40,12 +40,55 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # Optional: gives the guard's semantic layer the TypeScript parser (no install scripts run). If this
+      # fails, the guard falls back to its regex version and says so in the log.
+      - name: TypeScript for the semantic layer
+        continue-on-error: true
+        working-directory: examples/worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Scan the lines this pull request adds
         env:
           BASE_REF: ${{ github.base_ref }} # passed through env, never interpolated into the script
         run: node scripts/security-diff-guard.mjs --base "origin/$BASE_REF"
 
+  pgtap:
+    # The database invariants (SEC-001 to SEC-009 and parts of others) are proved by pgTAP. This job runs the
+    # same suite as test.yml's supabase job, but through psql so every assertion is printed as a TAP line
+    # ("ok 3 - title"), and hands the file to the evidence job. `supabase test db` only prints a per-file summary.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples/supabase
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.115.0
+      - run: supabase db start
+      - name: pgTAP as TAP
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq postgresql-client; }
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/pgtap"
+          : > "$RUNNER_TEMP/pgtap/supabase.tap"
+          for f in supabase/tests/*.sql; do
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -t -A -v ON_ERROR_STOP=1 -f "$f" | tee -a "$RUNNER_TEMP/pgtap/supabase.tap"
+          done
+      - name: Upload TAP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgtap-tap
+          path: ${{ runner.temp }}/pgtap/supabase.tap
+          if-no-files-found: error
+          retention-days: 7
+
   evidence:
+    needs: pgtap
+    # Runs even when the pgtap job failed: then there is no TAP file and the database invariants stay unknown.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,9 +123,16 @@ jobs:
           node --test --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/privacy-audit.tap" \
             test/audit.test.mjs test/inventory.test.mjs test/multipage.test.mjs test/login.test.mjs
+      - name: pgTAP results from the pgtap job
+        continue-on-error: true # missing results mean "unknown" for those invariants, never "pass"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pgtap-tap
+          path: ${{ runner.temp }}/pgtap
       - name: Build security evidence
         run: >-
           node scripts/security-evidence.mjs
+          --tap "supabase=$RUNNER_TEMP/pgtap/supabase.tap"
           --vitest "worker=$RUNNER_TEMP/worker.json"
           --vitest "vercel=$RUNNER_TEMP/vercel.json"
           --tap "privacy-audit=$RUNNER_TEMP/privacy-audit.tap"

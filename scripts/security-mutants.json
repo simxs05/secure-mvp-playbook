@@ -584,6 +584,20 @@
       "why": "A public URL that redirects to 169.254.169.254 would skip the check."
     },
     {
+      "id": "ssrf-allowlist-fails-open",
+      "file": "src/ai-tools.ts",
+      "search": "  if (allowed.length === 0 && policy.allowAnyHostInDevelopment !== true) return { ok: false, reason: \"no allowedHosts configured (fail closed)\" };\n",
+      "replace": "",
+      "why": "Code copied without an allowlist would let the fetch tool reach any public host, including names that point at private addresses."
+    },
+    {
+      "id": "ssrf-resolved-address-unchecked",
+      "file": "src/ai-tools.ts",
+      "search": "  const bad = addrs.find(addressBlocked);",
+      "replace": "  const bad = addrs.find(() => false);",
+      "why": "A public-looking name such as 169.254.169.254.nip.io that resolves to cloud metadata would be fetched."
+    },
+    {
       "id": "model-output-not-escaped",
       "file": "src/ai-tools.ts",
       "search": "  return escapeHtml(noImages).replace(",

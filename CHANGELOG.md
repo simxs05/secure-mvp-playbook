@@ -19,6 +19,15 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 - Adversarial suite: 16 application-level cases (A01 to A12, G11, C08 to C10) that run the Worker AI modules under Node.
 - `scripts/check-docs.mjs`: fails when skill, chapter, invariant or mutant counts in the docs drift, when an "AGENTS.md section N" reference has no heading, when a chapter is missing from the README, or when a relative link is broken. 7 tests; runs in `security-gates.yml`.
 - ASVS: 1.3.6 now Tested; 8.2.2 and 15.3.2 cite the new tests.
+- `fetchForTool` resolves the host through Cloudflare's DNS-over-HTTPS JSON API before fetching and refuses private, loopback, link-local, metadata, NAT64 and reserved answers, or a failed lookup (pluggable `resolver`). Adversarial gap G11 is closed and is now case A13; new control C11. Mutants `ssrf-allowlist-fails-open` and `ssrf-resolved-address-unchecked`, both killed (86 in total). SEC-034 cites four more tests.
+- Security evidence includes pgTAP: a `pgtap` job in `security-gates.yml` runs the database tests through `psql`, uploads the TAP output, and the evidence job passes it with `--tap supabase=...`, so the database invariants show pass or fail. If the artifact is missing they stay unknown, never pass.
+- Diff guard semantic layer, [`scripts/security-semantic.mjs`](scripts/security-semantic.mjs): `insecure-random-flow`, `service-role-via-import` and `cors-origin-reflected` follow values through variables and imports. Uses the TypeScript compiler from `examples/worker` when installed (no root dependency), otherwise a regex fallback, and says which ran. 8 tests.
+- Chapter 10: purpose, lawful basis (Art. 6(1)(c) per the ICO, or 6(1)(f)), minimal content and a yearly retention review for the suppression list; data inventory updated.
+- [`docs/ai-workflow.md`](docs/ai-workflow.md): what is enforced and what is advisory, per agent runtime.
+
+### Changed
+
+- **Breaking for copied code:** `checkFetchUrl` and the `fetch_url` tool fail closed when no `allowedHosts` is configured. For local experiments set `allowAnyHostInDevelopment: true`. `checkFetchUrl` now takes a policy object (`{ allowedHosts }`) instead of an array.
 
 ### Fixed
 
