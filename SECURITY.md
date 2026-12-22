@@ -8,9 +8,15 @@ Include what you found, where (file and line, or chapter), how to reproduce it, 
 
 ## What to expect
 
-- Acknowledgement within 3 working days.
-- An assessment and a plan within 10 working days.
-- A fix, or a documented decision, within 90 days of the report. We'll agree a disclosure date with you and credit you in the advisory unless you prefer not to be named.
+This is a free, open-source project maintained by one person in their spare time. There is no security team, no service level and no guarantee of any kind (see the [MIT license](LICENSE): the project is provided "as is", without warranty).
+
+On a best-effort basis, I aim to:
+
+- acknowledge your report when I see it, usually within a few days;
+- look into it and tell you what I plan to do;
+- agree a disclosure date with you, and credit you in the advisory unless you prefer not to be named.
+
+If you don't hear back within a reasonable time, a polite follow-up on the same report is welcome.
 
 ## Scope
 
