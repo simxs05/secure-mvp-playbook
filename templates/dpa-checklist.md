@@ -18,16 +18,20 @@ Use this when you process personal data **on behalf of** a client (you build or 
 - [ ] (f) Help with Arts. 32–36: security, **breach notification**, DPIAs, prior consultation
 - [ ] (g) **Delete or return** all personal data at the end of the service, at the controller's choice
 - [ ] (h) Make available the information needed to demonstrate compliance, and allow **audits**
+- [ ] The processor **immediately informs** the controller if, in its opinion, an instruction infringes data protection law (the sentence after (h))
+- [ ] Each clause says **how** it is met, not just that it applies (EDPB Guidelines 07/2020): annexes per service, TOMs, sub-processors
+- [ ] In writing, electronic form allowed (Art. 28(9)); the processor gave sufficient guarantees before signing (Art. 28(1))
 
 ## Clauses that save arguments later
 
-- [ ] Breach notice deadline in hours (e.g. "without undue delay and within 48 hours"), so the client can meet its own 72-hour deadline
-- [ ] **Sub-processor list** in an annex: hosting, automation platform, AI provider, voice/telephony, email, spreadsheets; with location and transfer mechanism
+- [ ] Breach notice deadline in hours, counted from **awareness**, not confirmation (e.g. "without undue delay and within 48 hours of becoming aware"), so the client can meet its own 72-hour deadline (Art. 33)
+- [ ] **Sub-processor list** in an annex: hosting, automation platform, AI provider, voice/telephony, email, spreadsheets; with location, transfer mechanism and a link to each vendor's **DPA** (not its terms of service) ([template](subprocessor-list-template.md))
+- [ ] Vendors the client contracts with directly are listed separately as the client's own processors
 - [ ] **International transfers**: EU–US Data Privacy Framework certification or the Standard Contractual Clauses (2021/914) for each non-EEA sub-processor
-- [ ] Retention per data type (call recordings, transcripts, logs) and how deletion is proved
+- [ ] Retention per data type (call recordings, transcripts, logs) and how deletion is proved, including automation execution logs, local debug copies and AI provider files
 - [ ] Liability and costs of audits, referenced to the main agreement
 - [ ] Governing law and which document prevails if they conflict
 
 ## Reference
 
-GDPR Art. 28 · EDPB Guidelines 07/2020 on controller and processor · European Commission Standard Contractual Clauses for controllers and processors (Implementing Decision 2021/915)
+GDPR Arts. 28, 33 · EDPB Guidelines 07/2020 on controller and processor · EDPB Opinion 22/2024 · Commission Implementing Decision (EU) 2021/915 (Art. 28 clauses between controllers and processors) and 2021/914 (SCCs for transfers) · Full walkthrough: [`docs/legal/dpa.md`](../docs/legal/dpa.md) · Fill-in template: [`dpa-template.md`](dpa-template.md)

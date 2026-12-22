@@ -31,7 +31,7 @@ It covers the two stacks most small teams actually use:
 
 | | |
 |---|---|
-| 📖 **[28 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[29 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
 | 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 144 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block) |
@@ -40,7 +40,8 @@ It covers the two stacks most small teams actually use:
 | 🍪 **[Cookie consent](examples/consent)** | Only if you need non-essential cookies: no tags before opt-in, "Reject all" as prominent as "Accept all", unticked categories, versioned consent record, always-visible withdrawal, Global Privacy Control as reject. Dependency free, 7 Playwright tests |
 | ▲ **[Vercel example](examples/vercel)** | Headers, nonce CSP, middleware allow-list, cron auth that fails closed, `NEXT_PUBLIC_` secret guard, client-bundle secret scan. 17 tests |
 | 🛡️ **CI you can see** | Four test jobs (Workers, Supabase pgTAP, Vercel, privacy audit), [security gates](docs/24-security-gates.md) (invariants, diff guard, evidence report), CodeQL, gitleaks over the full history, OpenSSF Scorecard, dependency review on pull requests, actions pinned to commit SHAs, `npm ci`, least-privilege tokens, protected `main`, Dependabot |
-| 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist |
+| 📄 **[Templates](templates)** | Fill-in privacy policy and terms of use, security headers, `security.txt`, `SECURITY.md`, one-page incident plan, DPA checklist, and client contracts: MSA, SOW, DPA, sub-processor list, onboarding checklist |
+| ⚖️ **[Legal](docs/legal/README.md)** | MSA, SOW, DPA clause by clause (GDPR Art. 28), sub-processors and transfers, SaaS terms, chargebacks, W-8BEN and VAT basics, HIPAA BAAs. Not legal advice |
 
 ## How this is verified
 
@@ -118,7 +119,7 @@ flowchart LR
 | 17 | [Writing the privacy policy and terms](docs/17-privacy-policy-and-terms.md) |
 | 18 | [Domains, DNS and email](docs/18-domains-dns-and-email.md) |
 | 19 | [More attack surfaces: auth, uploads, SSRF, payments, deletion, logs, AI](docs/19-more-attack-surfaces.md) |
-| 20 | [Automation platforms (n8n, Make, Zapier): webhook auth, credentials, self-hosting, DPAs](docs/20-automation-platforms.md) |
+| 20 | [Automation platforms (n8n, Make, Zapier): webhook auth, credentials, self-hosting options and licence, RAG on Supabase, Google OAuth, scraping, DPAs](docs/20-automation-platforms.md) |
 | 21 | [Advanced Supabase, Vercel and Cloudflare: JWT claims hook, MFA in RLS, BotID, Access, edge rate limits, OIDC](docs/21-advanced-platforms.md) |
 | 22 | [Advanced techniques: crypto-shredding, tamper-evident audit logs, honeytokens, Global Privacy Control, CSP reports, DBSC, passkeys](docs/22-advanced-techniques.md) |
 | 23 | [AI agents and MCP: tool poisoning, rug pulls, injection, exfiltration, token passthrough, your own coding workflow](docs/23-ai-agents-and-mcp.md) |
@@ -127,9 +128,11 @@ flowchart LR
 | 26 | [Securing an existing app: offline audit tool, fix plan, adversarial agent suite](docs/26-securing-an-existing-app.md) |
 | 27 | [Supply chain: lockfiles, pinned actions, install scripts, SBOMs and attestations](docs/27-supply-chain.md) |
 | 28 | [Team secrets and access: sharing, 2FA for shared accounts, offboarding within the hour, client handover, break-glass, AI agents](docs/28-team-secrets-and-access.md) |
+| 29 | [Legal contracts for builders: MSA, SOW, DPA, SaaS terms, payments and chargebacks, tax basics for international clients, health data](docs/29-legal-contracts-for-builders.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
+| ⊕ | [Legal: MSA, SOW and change requests, DPA, sub-processors and transfers, terms for SaaS, payments and chargebacks, international tax basics, HIPAA](docs/legal/README.md) · Templates: [MSA](templates/msa-template.md), [SOW](templates/sow-template.md), [DPA](templates/dpa-template.md), [sub-processor list](templates/subprocessor-list-template.md), [client onboarding](templates/client-onboarding-legal-checklist.md) |
 | ⊕ | [Privacy laws beyond GDPR: UK, California, Brazil, India, Canada, Switzerland](docs/privacy-jurisdictions.md) · [Privacy-by-default provider settings](docs/privacy-by-default-providers.md) · [Generated data-flow and record of processing](docs/privacy-generated/) |
 | ⊕ | [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) |
 | ⊕ | [Further reading](docs/further-reading.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Disclosure: no affiliation with any product named](DISCLOSURE.md) · [Changelog](CHANGELOG.md) |
