@@ -19,7 +19,12 @@
     ]
   },
   "deprecated": {
-    "allow": []
+    "allow": [
+      {
+        "name": "node-domexception",
+        "reason": "Dev-only, transitive: wrangler -> cloudflare (official SDK) -> formdata-node -> node-domexception. Deprecated in favour of the platform DOMException; never bundled into the Worker. Remove once formdata-node drops it."
+      }
+    ]
   },
   "fresh": {
     "$comment": "Releases younger than minPublishAgeDays that a person has reviewed (changelog, diff, maintainer). Exact name and version, with a reason; remove the entry once the release is older than the window.",
