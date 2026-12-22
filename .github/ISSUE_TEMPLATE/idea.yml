@@ -1,0 +1,16 @@
+name: Idea or new topic
+description: Suggest a chapter, control, test or tool.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should be added and which failure mode it prevents.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Official docs, standards or incidents that back it up.
