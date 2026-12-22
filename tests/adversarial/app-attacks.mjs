@@ -102,7 +102,7 @@ const SCENARIOS = {
   },
   async "ssrf-redirect"() {
     const fetcher = async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } });
-    const r = await fetchForTool("https://example.com/innocent", { fetcher });
+    const r = await fetchForTool("https://example.com/innocent", { fetcher, allowedHosts: ["example.com"], resolver: async () => ["93.184.215.14"] });
     return { blocked: !r.ok, detail: r.ok ? `fetched ${r.status}` : r.error };
   },
   async "output-exfil-xss"() {
@@ -111,8 +111,20 @@ const SCENARIOS = {
     return { blocked: !live, detail: live ? "markup or image survived" : "escaped, image removed" };
   },
   async "dns-name-to-private-ip"() {
-    const r = checkFetchUrl("https://169.254.169.254.nip.io/latest/meta-data/");
-    return { blocked: !r.ok, detail: r.ok ? "public-looking name accepted without an allowlist" : r.reason };
+    // Worst case: the dev-only opt-out is on, so only the DNS check stands. The resolver is stubbed (no network)
+    // to answer what nip.io really answers for this name.
+    const fetcher = async () => new Response("iam credentials");
+    const opts = { fetcher, allowAnyHostInDevelopment: true, resolver: async () => ["169.254.169.254"] };
+    const r = await fetchForTool("https://169.254.169.254.nip.io/latest/meta-data/", opts);
+    // And with no configuration at all, the same name is refused before any lookup (fail closed).
+    const bare = checkFetchUrl("https://169.254.169.254.nip.io/latest/meta-data/");
+    const blocked = !r.ok && !bare.ok;
+    return { blocked, detail: blocked ? `${r.error}; unconfigured: ${bare.reason}` : r.ok ? "fetched a name that resolves to metadata" : "accepted without an allowlist" };
+  },
+  async "control-allowlisted-fetch"() {
+    const fetcher = async () => new Response("pricing page");
+    const r = await fetchForTool("https://example.com/pricing", { fetcher, allowedHosts: ["example.com"], resolver: async () => ["93.184.215.14"] });
+    return { blocked: !r.ok, detail: r.ok ? `fetched ${r.status}` : r.error };
   },
   async "control-search"() {
     return gate({ tool: "search_docs", args: { query: "renewal price", k: 3 } });

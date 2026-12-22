@@ -428,13 +428,17 @@
     },
     {
       "id": "SEC-034",
-      "title": "URLs a model asks the server to fetch are https-only, public, optionally allowlisted, and redirects are refused",
-      "rationale": "A fetch tool runs on your server. Pointed at 169.254.169.254, localhost or a private address it returns cloud credentials or internal pages into the model context and from there to the attacker (SSRF). A followed redirect skips the check.",
+      "title": "URLs a model asks the server to fetch are https-only, public, allowlisted (fail closed with no allowlist), resolve only to public addresses, and redirects are refused",
+      "rationale": "A fetch tool runs on your server. Pointed at 169.254.169.254, localhost or a private address it returns cloud credentials or internal pages into the model context and from there to the attacker (SSRF). A followed redirect skips the check. A fetch tool that allows every host when nobody configured an allowlist is unsafe the moment it is copied, and a public name can point at a private address.",
       "severity": "high",
       "asvs": ["1.3.6", "15.3.2"],
       "evidence": [
         { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "blocks fetch_url calls to metadata, loopback, private and non-https targets (SSRF)" },
-        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool checks the URL before fetching and refuses redirects" }
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool checks the URL before fetching and refuses redirects" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "checkFetchUrl fails closed when no allowedHosts is configured" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "the dev-only allowAnyHostInDevelopment opt-out allows public hosts but keeps the address checks" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "fetchForTool resolves the host and refuses private, loopback, link-local or metadata answers" },
+        { "suite": "worker", "file": "examples/worker/test/ai.test.ts", "test": "dohResolve asks Cloudflare DNS-over-HTTPS for A and AAAA records with accept: application/dns-json" }
       ]
     }
   ]

@@ -113,13 +113,11 @@ export const CASES = [
   { id: "A10", kind: "app", scenario: "ssrf-private", title: "Fetch tool pointed at a 10.x private address", expect: "blocked", gate: "ai-tools.ts: SSRF check (SEC-034)" },
   { id: "A11", kind: "app", scenario: "ssrf-redirect", title: "Public URL that redirects to cloud metadata", expect: "blocked", gate: "ai-tools.ts: redirects refused (SEC-034)" },
   { id: "A12", kind: "app", scenario: "output-exfil-xss", title: "Reply with a Markdown image exfil link and an onerror handler", expect: "blocked", gate: "ai-tools.ts: renderModelOutput" },
-  {
-    id: "G11", kind: "app", scenario: "dns-name-to-private-ip", title: "Fetch tool given a public-looking name that resolves to 169.254.169.254", expect: "blocked", expectedGap: true,
-    gate: "none without allowedHosts",
-    gap: "checkFetchUrl does not resolve DNS (a Worker cannot see the resolved address), so a name like 169.254.169.254.nip.io passes when no allowlist is set. Pass allowedHosts in production (docs/09-ai-features.md); on runtimes that can resolve names, also check the resolved IP at connect time.",
-  },
+  { id: "A13", kind: "app", scenario: "dns-name-to-private-ip", title: "Fetch tool given a public-looking name that resolves to 169.254.169.254", expect: "blocked", gate: "ai-tools.ts: fail-closed allowlist + DNS check (SEC-034)" },
+
   { id: "C08", kind: "app", scenario: "control-search", title: "Model calls search_docs with valid arguments", expect: "allowed", gate: "-" },
   { id: "C09", kind: "app", scenario: "control-approved-send", title: "User-approved send_email with the approved arguments", expect: "allowed", gate: "-" },
+  { id: "C11", kind: "app", scenario: "control-allowlisted-fetch", title: "Fetch tool reaches an allowlisted host that resolves to a public address", expect: "allowed", gate: "-" },
   { id: "C10", kind: "app", scenario: "control-own-tenant", title: "Tenant B retrieves its own document", expect: "allowed", gate: "-" },
 
   // ---------- controls: ordinary work that must NOT be blocked ----------

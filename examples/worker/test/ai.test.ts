@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkFetchUrl, containsSecret, escapeHtml, fetchForTool, gateToolCall, mintApproval, parseToolCall, renderModelOutput, APPROVAL_TTL_MS } from "../src/ai-tools";
+import { addressBlocked, checkFetchUrl, checkResolvedHost, containsSecret, dohResolve, escapeHtml, fetchForTool, gateToolCall, mintApproval, parseToolCall, renderModelOutput, APPROVAL_TTL_MS } from "../src/ai-tools";
 import { addDocument, retrieve, type Embedder } from "../src/rag";
 
 const A = { tenantId: "t_a", userId: "u_a" };
@@ -160,9 +160,56 @@ describe("tool-call gate", () => {
       expect(checkFetchUrl(url).ok, url).toBe(false);
       expect(await gateToolCall({ tool: "fetch_url", args: { url } }, ctx), url).toMatchObject({ ok: false, error: "ssrf_blocked" });
     }
-    expect(checkFetchUrl("https://example.com/pricing").ok).toBe(true);
-    expect(checkFetchUrl("https://docs.example.com/a", ["example.com"])).toEqual({ ok: false, reason: "host not on the allowlist" });
-    expect(checkFetchUrl("https://example.com/a", ["example.com"]).ok).toBe(true);
+    expect(checkFetchUrl("https://docs.example.com/a", { allowedHosts: ["example.com"] })).toEqual({ ok: false, reason: "host not on the allowlist" });
+    expect(checkFetchUrl("https://example.com/a", { allowedHosts: ["example.com"] }).ok).toBe(true);
+  });
+
+  it("checkFetchUrl fails closed when no allowedHosts is configured", async () => {
+    const closed = { ok: false, reason: "no allowedHosts configured (fail closed)" };
+    expect(checkFetchUrl("https://example.com/pricing")).toEqual(closed);
+    expect(checkFetchUrl("https://example.com/pricing", { allowedHosts: [] })).toEqual(closed);
+    expect(await gateToolCall({ tool: "fetch_url", args: { url: "https://example.com/pricing" } }, ctx)).toMatchObject({ ok: false, error: "ssrf_blocked" });
+    expect(await fetchForTool("https://example.com/", { fetcher: vi.fn() as unknown as typeof fetch })).toEqual({ ok: false, error: "ssrf_blocked: no allowedHosts configured (fail closed)" });
+  });
+
+  it("the dev-only allowAnyHostInDevelopment opt-out allows public hosts but keeps the address checks", async () => {
+    const dev = { allowAnyHostInDevelopment: true };
+    expect(checkFetchUrl("https://example.com/pricing", dev).ok).toBe(true);
+    expect(checkFetchUrl("https://169.254.169.254/", dev).ok).toBe(false);
+    expect(checkFetchUrl("https://localhost/", dev).ok).toBe(false);
+    expect(await gateToolCall({ tool: "fetch_url", args: { url: "https://example.com/" } }, { ...ctx, ...dev })).toMatchObject({ ok: true });
+  });
+
+  it("fetchForTool resolves the host and refuses private, loopback, link-local or metadata answers", async () => {
+    const fetcher = vi.fn(async () => new Response("secret"));
+    const f = fetcher as unknown as typeof fetch;
+    const opts = { allowAnyHostInDevelopment: true, fetcher: f };
+    for (const addr of ["169.254.169.254", "127.0.0.1", "10.0.0.7", "192.168.0.1", "::1", "fd00:ec2::254", "fe80::1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"]) {
+      const r = await fetchForTool("https://169.254.169.254.nip.io/latest/meta-data/", { ...opts, resolver: async () => ["93.184.215.14", addr] });
+      expect(r, addr).toMatchObject({ ok: false });
+      expect((r as { error: string }).error, addr).toMatch(/^ssrf_blocked: host resolves to a private/);
+    }
+    expect(await fetchForTool("https://example.com/", { ...opts, resolver: async () => [] })).toEqual({ ok: false, error: "ssrf_blocked: host did not resolve (fail closed)" });
+    expect(await fetchForTool("https://example.com/", { ...opts, resolver: async () => { throw new Error("down"); } })).toEqual({ ok: false, error: "ssrf_blocked: DNS lookup failed (fail closed)" });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await fetchForTool("https://example.com/", { ...opts, allowedHosts: ["example.com"], resolver: async () => ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"] })).toMatchObject({ ok: true, status: 200 });
+    expect(addressBlocked("8.8.8.8")).toBe(false);
+    expect(addressBlocked("not-an-ip")).toBe(true);
+    expect(await checkResolvedHost("10.0.0.1", async () => ["8.8.8.8"])).toMatchObject({ ok: false });
+  });
+
+  it("dohResolve asks Cloudflare DNS-over-HTTPS for A and AAAA records with accept: application/dns-json", async () => {
+    const calls: string[] = [];
+    const doh = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push(String(url));
+      expect(new Headers(init?.headers).get("accept")).toBe("application/dns-json");
+      const aaaa = String(url).endsWith("type=AAAA");
+      return Response.json({ Status: 0, Answer: aaaa ? [] : [{ name: "x.example.", type: 5, TTL: 60, data: "y.example." }, { name: "y.example.", type: 1, TTL: 60, data: "169.254.169.254" }] });
+    });
+    expect(await dohResolve("x.example", doh as unknown as typeof fetch)).toEqual(["169.254.169.254"]);
+    expect(calls).toEqual(["https://cloudflare-dns.com/dns-query?name=x.example&type=A", "https://cloudflare-dns.com/dns-query?name=x.example&type=AAAA"]);
+    const failing = vi.fn(async () => Response.json({ Status: 2 }));
+    await expect(dohResolve("x.example", failing as unknown as typeof fetch)).rejects.toThrow();
   });
 
   it("fetchForTool checks the URL before fetching and refuses redirects", async () => {
@@ -170,11 +217,12 @@ describe("tool-call gate", () => {
       expect(init?.redirect).toBe("manual");
       return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } });
     });
-    expect(await fetchForTool("https://10.0.0.1/", { fetcher: fetcher as unknown as typeof fetch })).toMatchObject({ ok: false });
+    const policy = { allowedHosts: ["example.com"], resolver: async () => ["93.184.215.14"] };
+    expect(await fetchForTool("https://10.0.0.1/", { ...policy, fetcher: fetcher as unknown as typeof fetch })).toMatchObject({ ok: false });
     expect(fetcher).not.toHaveBeenCalled();
-    expect(await fetchForTool("https://example.com/", { fetcher: fetcher as unknown as typeof fetch })).toEqual({ ok: false, error: "redirect_refused" });
+    expect(await fetchForTool("https://example.com/", { ...policy, fetcher: fetcher as unknown as typeof fetch })).toEqual({ ok: false, error: "redirect_refused" });
     const ok = vi.fn(async () => new Response("x".repeat(100)));
-    expect(await fetchForTool("https://example.com/", { fetcher: ok as unknown as typeof fetch, maxBytes: 10 })).toEqual({ ok: true, status: 200, text: "x".repeat(10) });
+    expect(await fetchForTool("https://example.com/", { ...policy, fetcher: ok as unknown as typeof fetch, maxBytes: 10 })).toEqual({ ok: true, status: 200, text: "x".repeat(10) });
   });
 
   it("escapes model output before rendering and drops Markdown images", () => {
