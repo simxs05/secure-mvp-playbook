@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { applyMutant, countOccurrences, DEFAULT_MUTANTS, loadMutants, main, runMutation, summarize, validateMutants } from "../mutate-security.mjs";
+import { applyMutant, countOccurrences, DEFAULT_MUTANTS, loadMutants, main, runMutation, shardMutants, summarize, validateMutants } from "../mutate-security.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
@@ -184,5 +184,13 @@ describe("CLI", () => {
     const mutants = [{ id: "bad", file: "src/a.js", search: "GOOD", replace: "BAD", why: "the check is replaced" }];
     writeFileSync(file, JSON.stringify({ command: [process.execPath, "check.mjs"], mutants }));
     assert.equal(await main(["--mutants", file, "--project", dir]), 0); // no node_modules: only the command can run
+  });
+
+  test("shards cover every mutant exactly once and a bad shard is refused, never an empty pass", async () => {
+    const { mutants } = loadMutants();
+    const ids = [1, 2, 3, 4].flatMap((i) => shardMutants(mutants, `${i}/4`).map((m) => m.id));
+    assert.deepEqual(ids.sort(), mutants.map((m) => m.id).sort());
+    for (const bad of ["0/4", "5/4", "x", "", "1/0", "1/9999"]) assert.throws(() => shardMutants(mutants, bad), /--shard/);
+    assert.equal(await main(["--check", "--shard", "5/4"]), 2);
   });
 });

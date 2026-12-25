@@ -24,7 +24,11 @@ concurrency:
 jobs:
   mutants:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # show every surviving mutant, not only the first shard's
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,12 +42,12 @@ jobs:
       - name: Tests for the harness
         run: node --test scripts/test/mutate-security.test.mjs
       - name: Run every security mutant (fails if any survives)
-        run: node scripts/mutate-security.mjs --json mutation-report.json
+        run: node scripts/mutate-security.mjs --shard ${{ matrix.shard }}/4 --json mutation-report.json
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-report
+          name: mutation-report-${{ matrix.shard }}
           path: mutation-report.json
           if-no-files-found: warn
           retention-days: 30

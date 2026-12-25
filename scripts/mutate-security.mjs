@@ -11,6 +11,7 @@
  *   node scripts/mutate-security.mjs                    # run every mutant (needs npm ci in examples/worker)
  *   node scripts/mutate-security.mjs --check            # only validate the mutant list against the sources
  *   node scripts/mutate-security.mjs --only id1,id2     # run some mutants
+ *   node scripts/mutate-security.mjs --shard 1/4        # every 4th mutant, for parallel CI jobs
  *   node scripts/mutate-security.mjs --list             # print the mutants
  *   node scripts/mutate-security.mjs --mutants scripts/security-mutants.vercel.json    # the Vercel example
  *   node scripts/mutate-security.mjs --mutants scripts/security-mutants.supabase.json  # the SQL migrations
@@ -97,6 +98,14 @@ export function validateMutants(mutants, projectDir) {
     if (n !== 1) errors.push(`mutant ${label}: search string found ${n} times in ${m.file} (must be exactly 1)`);
   }
   return errors;
+}
+
+/** Every nth mutant starting at the ith ("i/n", 1-based). Together the n shards cover each mutant exactly once. */
+export function shardMutants(mutants, spec) {
+  const m = /^(\d+)\/(\d+)$/.exec(spec ?? "");
+  const [i, n] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  if (i < 1 || i > n || n > mutants.length) throw new Error(`--shard must be i/n with 1 <= i <= n <= ${mutants.length} mutants, got "${spec}"`);
+  return mutants.filter((_, k) => k % n === i - 1);
 }
 
 // ---------- running ----------
@@ -229,6 +238,7 @@ export async function main(argv = process.argv.slice(2)) {
   let file = DEFAULT_MUTANTS;
   let projectArg = null;
   let only = null;
+  let shard = null;
   let jsonOut = null;
   let command = null;
   let tmpRoot;
@@ -239,6 +249,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (k === "--mutants") file = resolve(argv[++i]);
     else if (k === "--project") projectArg = argv[++i];
     else if (k === "--only") only = argv[++i].split(",").map((s) => s.trim()).filter(Boolean);
+    else if (k === "--shard") shard = argv[++i] ?? "";
     else if (k === "--json") jsonOut = argv[++i];
     else if (k === "--command") command = JSON.parse(argv[++i]);
     else if (k === "--tmp-root") tmpRoot = resolve(argv[++i]);
@@ -267,6 +278,14 @@ export async function main(argv = process.argv.slice(2)) {
       return 2;
     }
     mutants = mutants.filter((m) => only.includes(m.id));
+  }
+  if (shard !== null) {
+    try {
+      mutants = shardMutants(mutants, shard);
+    } catch (e) {
+      console.error(`mutate-security: ${e.message}`);
+      return 2;
+    }
   }
   if (mode === "list") {
     for (const m of mutants) console.log(`${m.id.padEnd(40)} ${m.file}  ${m.why}`);
