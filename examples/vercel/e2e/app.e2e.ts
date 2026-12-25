@@ -15,15 +15,19 @@ test("the page hydrates under the strict CSP, with no violations", async ({ page
   expect(violations).toEqual([]);
 });
 
-test("every script carries the response's nonce, and the nonce changes per request", async ({ request }) => {
+test("every script carries the response's nonce, and the nonce changes per request", async ({ page, request }) => {
   const nonces = new Set<string>();
   for (let i = 0; i < 2; i++) {
     const res = await request.get("/");
     const nonce = nonceOf(res.headers()["content-security-policy"]);
     expect(nonce).toBeTruthy();
-    const scripts = (await res.text()).match(/<script\b[^>]*>/g) ?? [];
-    expect(scripts.length).toBeGreaterThan(0);
-    for (const s of scripts) expect(s).toContain(`nonce="${nonce}"`);
+    // Parsed by the browser, not a regex; DOMParser does not run the scripts.
+    const found = await page.evaluate(
+      (html) => [...new DOMParser().parseFromString(html, "text/html").scripts].map((s) => s.getAttribute("nonce")),
+      await res.text(),
+    );
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found)).toEqual(new Set([nonce]));
     nonces.add(nonce!);
   }
   expect(nonces.size).toBe(2);
