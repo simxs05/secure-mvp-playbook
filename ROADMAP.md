@@ -3,9 +3,8 @@
 What is planned next, in rough priority order. Nothing here is promised by a date. Ideas come from [docs/inspiration-backlog.md](docs/inspiration-backlog.md), which also records where each idea comes from and the legal path for using it. Suggestions are welcome: open an issue.
 
 ## Next
-- **Hallucinated and fresh package guard:** an agent rule plus a check that every newly added npm package exists, is not brand new, and is not a near-miss of a popular name.
 - **zizmor on the workflows:** catch template injection, risky `pull_request_target` use and excess permissions in `.github/workflows/`.
-- **Authorization matrix tests:** one file listing roles, routes and expected results, which generates Vitest and pgTAP cases; an invariant requires every route to be listed.
+- **Authorization matrix for the Supabase example:** the Worker has one (`examples/worker/test/authz-matrix.json`); generate the pgTAP cases the same way.
 - **Privacy threat table (LINDDUN categories)** next to the STRIDE table in the threat model.
 - **Agentic and MCP risk IDs:** map chapter 23 and the AI chat feature page to the OWASP agentic, MCP and LLM risk lists.
 

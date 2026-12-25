@@ -21,7 +21,7 @@ Follow [AGENTS.md](../../../AGENTS.md) section 5. Versions and advisories must c
 
 ## Threats to consider
 
-- **Typosquatting and invented packages**: a suggested name that does not exist or is not the intended project.
+- **Typosquatting and invented packages**: a suggested name that does not exist or is not the intended project. Run `node scripts/check-package.mjs <name>` **before** `npm install`.
 - **Compromised releases**: a new version published by an attacker; prefer versions that have been out for a while unless it fixes an exploited advisory.
 - **Install scripts** running code at install time.
 - **Silent lockfile drift**: `npm install` resolving many unrelated packages to new versions.

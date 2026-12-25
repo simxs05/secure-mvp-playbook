@@ -12,6 +12,7 @@ export async function sendEmail(env: Env, to: string, subject: string, body: str
       .run();
     return;
   }
+  if (!env.EMAIL_FROM || !env.EMAIL_SEND_KEY) throw new Error("email not configured: set EMAIL_FROM and EMAIL_SEND_KEY");
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.EMAIL_SEND_KEY}`, "Content-Type": "application/json" },

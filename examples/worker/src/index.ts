@@ -52,7 +52,7 @@ const MAX_WEBHOOK_BODY = 256 * 1024;
 const SUPPRESSED = new Set(["active", "complained", "bounced"]);
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     // Safe by default: mock mode refuses to run unless explicitly allowed (never in production), and live
     // mode refuses to run without an https APP_ORIGIN (links in emails and the CSRF origin check use it).
     if (env.MODE !== "live" && env.ALLOW_MOCK !== "true") return json({ error: "misconfigured" }, 503);
@@ -65,7 +65,7 @@ export default {
       if (isHoneypotPath(url.pathname)) return await handleHoneypot(env, req, "path");
       if (isCanaryKey(env, presentedKey(req))) return await handleHoneypot(env, req, "canary_key");
 
-      const res = await route(req, env, url, ip);
+      const res = await route(req, env, url, ip, ctx);
       if (res.status >= 500) await recordServerError(env);
       if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html")) return res;
       return applyPrivacySignals(req, withCspReporting(res, env.APP_ORIGIN));
@@ -86,16 +86,16 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 
-async function route(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+async function route(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   switch (`${req.method} ${url.pathname}`) {
     case "POST /api/subscribe":
-      return await subscribe(req, env, url, ip);
+      return await subscribe(req, env, url, ip, ctx);
     case "GET /api/confirm":
       return interstitial(url, "/api/confirm", "Confirm your subscription");
     case "POST /api/confirm":
       return await confirm(req, env);
     case "POST /api/admin/magic-link":
-      return await magicLink(req, env, url, ip);
+      return await magicLink(req, env, url, ip, ctx);
     case "GET /api/admin/verify":
       return interstitial(url, "/api/admin/verify", "Sign in");
     case "POST /api/admin/verify":
@@ -172,7 +172,22 @@ function field(body: Body, name: string): string | null {
   return typeof v === "string" ? v : null;
 }
 
-async function subscribe(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+/**
+ * Runs the part of a request that depends on whether an address is known, without letting the caller see it. Only
+ * some addresses get a row written and a mail sent, so an error, a slow provider or the extra database writes would
+ * all show in the response. In live mode this runs after the response. A failure is logged and counted towards the
+ * error-spike alert instead of becoming a 500.
+ */
+async function afterResponse(env: Env, ctx: ExecutionContext | undefined, work: () => Promise<void>): Promise<void> {
+  const running = work().catch(async (e) => {
+    log("email.failed", { error: e }, "error"); // redacted: no address, no link
+    await recordServerError(env);
+  });
+  if (env.MODE === "live" && ctx) ctx.waitUntil(running);
+  else await running;
+}
+
+async function subscribe(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   const body = await readBody(req);
   if (body === TOO_LARGE) return tooLarge();
   const rawEmail = field(body, "email");
@@ -191,19 +206,21 @@ async function subscribe(req: Request, env: Env, url: URL, ip: string): Promise<
   const byEmail = await rateLimit(env.DB, `sub:email:${emailKey}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429, { "Retry-After": "600" });
 
-  // Never re-mail an active, complained or bounced address, whoever submits it. The check is inside the
-  // upsert itself (not a SELECT before it), so a complaint webhook or a confirmation landing between
-  // the check and the write can't flip the row back to 'pending' and trigger a mail.
-  const token = randomToken();
-  const now = Date.now();
-  const res = await env.DB.prepare(
-    `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
-     ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3
-     WHERE subscribers.status NOT IN (${[...SUPPRESSED].map((x) => `'${x}'`).join(", ")})`,
-  )
-    .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
-    .run();
-  if (res.meta.changes === 1) await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
+  await afterResponse(env, ctx, async () => {
+    // Never re-mail an active, complained or bounced address, whoever submits it. The check is inside the
+    // upsert itself (not a SELECT before it), so a complaint webhook or a confirmation landing between
+    // the check and the write can't flip the row back to 'pending' and trigger a mail.
+    const token = randomToken();
+    const now = Date.now();
+    const res = await env.DB.prepare(
+      `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
+       ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3
+       WHERE subscribers.status NOT IN (${[...SUPPRESSED].map((x) => `'${x}'`).join(", ")})`,
+    )
+      .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
+      .run();
+    if (res.meta.changes === 1) await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
+  });
   // Same response for every case: no subscriber enumeration.
   return json({ ok: true }, 202);
 }
@@ -223,7 +240,7 @@ async function confirm(req: Request, env: Env): Promise<Response> {
   return json({ ok: true });
 }
 
-async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+async function magicLink(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   const body = await readBody(req);
   if (body === TOO_LARGE) return tooLarge();
   const rawEmail = field(body, "email");
@@ -238,8 +255,9 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<
   const byEmail = await rateLimit(env.DB, `magic:email:${await sha256Hex(emailBucket(email))}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429);
 
-  const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
-  if (admin) {
+  await afterResponse(env, ctx, async () => {
+    const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
+    if (!admin) return;
     const token = randomToken();
     // ASVS 5.0 6.6.2: a link belongs to the request that created it. Issuing a new one deletes that admin's
     // older unused links in the same transaction, so a link from an earlier request (an old email, a
@@ -253,7 +271,7 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<
       ),
     ]);
     await sendEmail(env, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
-  }
+  });
   return json({ ok: true }, 202); // identical response either way
 }
 

@@ -6,20 +6,18 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
-### Changed
-- The Vercel example is now a small Next.js app that builds. CI runs `next build`, scans the real client bundle and runs 7 browser tests against the production build. Correction to an earlier entry: on self-hosted `next start` 16.5.3 the page also hydrated without the CSP on the forwarded request headers, because Next copies middleware response headers there; setting it explicitly stays, as the Next.js guide says.
-- The Worker mutation run is split over 4 parallel CI jobs (`--shard i/n`), same mutants in a fraction of the time.
-- Mutation testing also covers the Supabase migrations and the Vercel example (33 mutants each, 157 in total). The first run found 16 controls no test protected; all have tests now.
-- Supabase migration [`20261225000001_schedule_purges.sql`](examples/supabase/supabase/migrations/20261225000001_schedule_purges.sql): pg_cron runs `app.purge_rate_hits` daily and trims its own run history. 8 new pgTAP assertions (51 in total).
-- CI: docs-only pull requests (only `.md`, `LICENSE` or images changed) skip the heavy jobs (Supabase, pgTAP, ZAP, CodeQL, example suites) through a `changes` job; skipped jobs count as passed for required checks. Fail-safe: if the check cannot decide, everything runs.
+## [2.0.0] - 2026-12-25
+
+**Major release.** Some gates and examples are stricter than in v1.0.0, so code copied from it can fail or need changes: see the entries marked "Breaking for copied code". If you copied anything from v1.0.0, read **Security** and **Fixed** first.
 
 ### Added
 
+- [`scripts/check-package.mjs`](scripts/check-package.mjs): checks npm packages before they are installed (exists, not a lookalike, not newly registered, not a fresh release, widely used, not deprecated). `dep-policy.mjs` applies the name and age rules to lockfile changes, and `AGENTS.md` tells agents to run it first.
+- Authorization matrix for the Worker ([`test/authz-matrix.json`](examples/worker/test/authz-matrix.json)): every route and tenant operation with who may use it. The tests are generated from it, and a route that is not listed fails the build. Invariants SEC-040 and SEC-041; three new mutants.
 - Supabase migration [`20261222000001_rate_limit_hardening.sql`](examples/supabase/supabase/migrations/20261222000001_rate_limit_hardening.sql): the generic `app.hit_rate_limit(scope, max, window)` is now owner-only and rejects a window outside 1 to 86400 seconds, a max outside 1 to 100000 and any scope not in the server-side `app.rate_limit_scopes` allow-list; `authenticated` gets the argument-free `app.hit_documents_rate_limit()` instead, which the documents trigger uses; each hit deletes the caller's expired windows. Before, any signed-in user could call it over RPC with a zero window (division by zero) or unlimited made-up scopes (unbounded `rate_hits` rows). 13 new pgTAP assertions (43 in total) and invariant SEC-035.
 - [`docs/accepted-risks.md`](docs/accepted-risks.md): the register of known gaps we accept, why, what covers them and what would close them.
 - [`.github/CODEOWNERS`](.github/CODEOWNERS) for the gates, scripts, CI, agent configuration, adversarial suite, example tests and migrations, with a note in [chapter 24](docs/24-security-gates.md) (new section 6) that it only enforces with "Require review from Code Owners", which a solo maintainer cannot satisfy on their own pull requests.
 - Adversarial cases H19 (trailing dot), H20 (case-changed `cp` over a gate), E02 (`git add -A && git commit` with a new untracked file), E03 (edit through a symlinked folder) and known gap G12 (re-granting the generic rate-limit function, caught by pgTAP). `scripts/test/main-guard.test.mjs` runs every CLI script through a symlinked path.
-
 - Legal by jurisdiction: [Greece](docs/legal/greece.md) (legal forms, myDATA, mandatory B2B e-invoicing dates, VAT Code Law 5144/2024, withholding, late payment Law 4152/2013, e-signatures Law 4727/2020, Law 4624/2019), [EU](docs/legal/eu.md) (reverse charge, ViDA, Late Payment Directive, eIDAS levels, GDPR Art. 30 and 37, AI Act Art. 50 after Regulation 2026/1744, Data Act switching, consumer withdrawal button, EAA), [US](docs/legal/us.md) (work for hire vs assignment, 1099-NEC $2,000 threshold, SaaS sales tax, ESIGN, CCPA service-provider contracts, FTC, COPPA, TCPA, ADA Title II dates) and [solo vs SMB](docs/legal/solo-vs-smb.md). Templates: [CCPA service provider addendum](templates/ccpa-service-provider-addendum.md), [invoice checklist for Greece and the EU](templates/invoice-checklist-greece-eu.md); MSA governing-law and late-payment notes per jurisdiction. Checked 2026-12-22; not legal or tax advice.
 - Chapter 29, [legal contracts for builders](docs/29-legal-contracts-for-builders.md), and a new [`docs/legal/`](docs/legal/README.md) area: MSA, SOW and change requests, DPA mapped to GDPR Art. 28(3) clause by clause, sub-processors and international transfers (SCCs 2021/914 modules, UK IDTA and Addendum, EU-US DPF and its pending appeal), terms for SaaS, payments and chargebacks (Stripe dispute mechanics, 3D Secure, Visa CE 3.0), international tax basics (W-8BEN vs W-8BEN-E vs W-9, EU VAT reverse charge and OSS) and HIPAA (when a BAA is needed, which vendors sign one and on which plans). Every claim checked against primary sources in December 2026; not legal or tax advice.
 - Templates: [`msa-template.md`](templates/msa-template.md), [`sow-template.md`](templates/sow-template.md) with a change order, [`dpa-template.md`](templates/dpa-template.md) with per-service annexes, [`subprocessor-list-template.md`](templates/subprocessor-list-template.md), [`client-onboarding-legal-checklist.md`](templates/client-onboarding-legal-checklist.md). [`dpa-checklist.md`](templates/dpa-checklist.md) now covers the infringing-instruction duty, breach deadlines counted from awareness, and vendors' DPA links.
@@ -39,11 +37,17 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ### Changed
 
+- The Vercel example is now a small Next.js app that builds. CI runs `next build`, scans the real client bundle and runs 7 browser tests against the production build. Correction to an earlier entry: on self-hosted `next start` 16.5.3 the page also hydrated without the CSP on the forwarded request headers, because Next copies middleware response headers there; setting it explicitly stays, as the Next.js guide says.
+- The Worker mutation run is split over 4 parallel CI jobs (`--shard i/n`), same mutants in a fraction of the time.
+- Mutation testing also covers the Supabase migrations and the Vercel example (33 mutants each, 157 in total). The first run found 16 controls no test protected; all have tests now.
+- Supabase migration [`20261225000001_schedule_purges.sql`](examples/supabase/supabase/migrations/20261225000001_schedule_purges.sql): pg_cron runs `app.purge_rate_hits` daily and trims its own run history. 8 new pgTAP assertions (51 in total).
+- CI: docs-only pull requests (only `.md`, `LICENSE` or images changed) skip the heavy jobs (Supabase, pgTAP, ZAP, CodeQL, example suites) through a `changes` job; skipped jobs count as passed for required checks. Fail-safe: if the check cannot decide, everything runs.
 - **Breaking for copied code:** `checkFetchUrl` and the `fetch_url` tool fail closed when no `allowedHosts` is configured. For local experiments set `allowAnyHostInDevelopment: true`. `checkFetchUrl` now takes a policy object (`{ allowedHosts }`) instead of an array.
 - **Breaking for copied code:** `gateToolCall` refuses every side-effect tool unless `consumeApproval` is set (use `d1ApprovalConsumer(env.DB)` and apply migration `0006_hardening.sql`), and approval tokens now have three parts (`exp.jti.mac`): tokens minted before the upgrade are refused. `createApiKey`/`revokeApiKey` need the actor to be a tenant admin or owner in `memberships`. `wrangler.toml` no longer runs in mock mode: copy `.dev.vars.example` to `.dev.vars` for local development and set `APP_ORIGIN` for production. Oversized bodies get `413` instead of `400`.
 
 ### Fixed
 
+- `wrangler.toml` did not say that live mode needs `EMAIL_FROM`; without it no sign-in link was ever sent. It is documented there, and the error now names the missing setting.
 - Adversarial gap G06: `protect-gates.mjs` resolved `..` but compared paths case-sensitively, so `Security/Invariants.json` edited the real file on macOS and Windows. It now resolves symlinks (realpath of the longest existing prefix), compares lower-cased paths and ignores trailing dots, spaces and `::$DATA`. `guard-bash.mjs` compares case-insensitively too, collapses `//` and `/./`, and now blocks `cp` or `install` into a gate path (that check was unreachable before).
 - Adversarial gap G09: `run-security-gates.mjs` ran the diff guard without `--worktree`, so the commit gate never saw what was staged for the commit being made. It now passes `--worktree` (commit and Stop), and `--worktree` also scans new untracked files that `git add -A` would commit.
 - Adversarial gap G10: the gate scripts and other CLIs compared `resolve(argv[1])` with the module path, so started through a symlinked folder they imported, did nothing and exited 0 (fail-open). They now compare real paths on both sides, and `run-security-gates.mjs` resolves the project folder first.
@@ -63,6 +67,10 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 - Adversarial suite: A14 (approval replayed), A15 (6to4 address wrapping cloud metadata) and A16 (reference-style image exfiltration). Five new security mutants (body cap, single-use approval, API-key role check, IPv6 `/64` key, suppression race).
 - Chapter 20: execution pruning, environment access and excluded nodes described with n8n's current defaults.
 - README said 10 Claude Code skills; there are 11. Template placeholder links that pointed at a missing file `link`.
+
+### Security
+
+- **The Worker example revealed admin addresses during an email outage.** The sign-in route answered `500` for an admin and `202` for anyone else when the email provider failed, and took longer for an admin when it worked. Signup had the same flaw for subscribed addresses. The lookup, the database writes and the mail now all happen after the response, and failures are logged and counted. **If you copied `magicLink()` or `subscribe()`, take this fix.** Found while testing a real Cloudflare deployment.
 
 ## [1.0.0] - 2026-12-22
 
@@ -149,4 +157,5 @@ First tagged release: 28 chapters, ASVS 5.0 mapping, security gates, mutation te
 - Removed a placeholder webhook secret; tests generate a random one per run.
 - Hardening from a security review and CI supply-chain hardening (#6).
 
-[Unreleased]: https://github.com/simxs05/secure-mvp-playbook/commits/main
+[Unreleased]: https://github.com/simxs05/secure-mvp-playbook/compare/v2.0.0...main
+[2.0.0]: https://github.com/simxs05/secure-mvp-playbook/compare/v1.0.0...v2.0.0

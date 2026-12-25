@@ -3,7 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2024-12-01"
 
 # Production defaults: fail closed. MODE is "live" and there is no APP_ORIGIN, so a plain `wrangler deploy`
-# answers 503 "misconfigured" until you set APP_ORIGIN to your https origin (below or in the dashboard) and
+# answers 503 "misconfigured" until you set APP_ORIGIN to your https origin (below or in the dashboard),
+# EMAIL_FROM to a sender your email provider has verified (without it no sign-in link or confirmation goes out), and
 # add secrets with `wrangler secret put` (TURNSTILE_SECRET, EMAIL_SEND_KEY, WEBHOOK_SECRET, DATA_KEK,
 # IP_HASH_KEY, CANARY_API_KEY, and optionally ALERT_WEBHOOK_URL and ALERT_WEBHOOK_SECRET for alerts).
 # Local development: `cp .dev.vars.example .dev.vars` (git-ignored). It sets MODE=mock, ALLOW_MOCK=true and
@@ -12,6 +13,7 @@ compatibility_date = "2024-12-01"
 [vars]
 MODE = "live"
 # APP_ORIGIN = "https://app.example.com"
+# EMAIL_FROM = "Your App <noreply@example.com>"
 
 # Scheduled jobs (src/index.ts): every 30 minutes verify the audit hash chain and alert if it is broken
 # (src/observability.ts); daily at 03:17 UTC also run the retention job (src/retention.ts, RETENTION_CRON).

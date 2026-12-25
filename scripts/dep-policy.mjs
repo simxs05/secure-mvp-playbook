@@ -13,10 +13,13 @@
  * Review list (with --base <git ref>): the packages a pull request adds or changes in each lockfile,
  * compared with the same lockfile at the base ref. These are listed for a human, not failed.
  *
+ * With --base, a newly added name that is one typo away from a popular package fails too (names.popular).
+ *
  * Online checks (with --online, meant for CI on pull requests that touch a lockfile): asks the npm
  * registry when each added or changed version was published and fails if it is younger than
  * `minPublishAgeDays` (the window in which most hijacked or typosquatted releases are caught and
- * pulled), or if the version is deprecated and not allowlisted. A reviewed young release can be
+ * pulled), or if the version is deprecated and not allowlisted, or if the package name itself was first
+ * registered less than `minPackageAgeDays` ago. scripts/check-package.mjs runs the same checks before an install. A reviewed young release can be
  * allowed by exact name and version in `fresh.allow`. Without --base it checks every package. A package the registry can't answer for is a failure, never a silent pass.
  *
  *   node scripts/dep-policy.mjs [--root <dir>] [--policy <path>] [--lockfile <path>]...
@@ -108,7 +111,7 @@ export function checkPolicy(policy) {
   if (policy.minPublishAgeDays !== undefined && !(Number.isInteger(policy.minPublishAgeDays) && policy.minPublishAgeDays >= 0)) {
     errors.push("minPublishAgeDays must be a whole number of days");
   }
-  for (const list of ["installScripts", "deprecated", "fresh"]) {
+  for (const list of ["installScripts", "deprecated", "fresh", "names"]) {
     for (const [i, a] of (policy[list]?.allow ?? []).entries()) {
       if (!a || typeof a.name !== "string" || !a.name) errors.push(`${list}.allow[${i}] has no name`);
       if (list === "fresh" && (!a || typeof a.version !== "string" || !a.version)) errors.push(`fresh.allow[${i}] needs an exact version`);
@@ -118,6 +121,26 @@ export function checkPolicy(policy) {
     }
   }
   return errors;
+}
+
+/** Lowercase name without scope marker or separators, so react-dom, reactdom and react_dom compare equal. */
+const squash = (name) => name.toLowerCase().replace(/[@/._-]/g, "");
+
+/** True when a and b differ by exactly one insert, delete, substitution or swap of neighbours. */
+export function oneEditApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const [x, y] = [a.slice(i), b.slice(i)];
+  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+
+/** The popular package this name could be mistaken for, or null. Short names are skipped: too many real ones are one letter apart. */
+export function lookalike(name, policy) {
+  const popular = policy.names?.popular ?? [];
+  if (popular.includes(name) || (policy.names?.allow ?? []).some((a) => a.name === name)) return null;
+  const s = squash(name);
+  return popular.find((p) => s === squash(p) || (Math.min(s.length, squash(p).length) >= 5 && oneEditApart(s, squash(p)))) ?? null;
 }
 
 /** Packages present in `head` but not in `base` (added), or present with a different version (changed). */
@@ -168,6 +191,8 @@ export async function checkOnline(pkgs, policy, { fetchImpl = fetch, now = new D
   const errors = [];
   const registry = policy.registry ?? "https://registry.npmjs.org/";
   const minDays = policy.minPublishAgeDays ?? 7;
+  const minNameDays = policy.minPackageAgeDays ?? 0;
+  const allowNames = new Set((policy.names?.allow ?? []).map((a) => a.name));
   const allowDeprecated = new Set((policy.deprecated?.allow ?? []).map((a) => a.name));
   // A release younger than the window that a person has reviewed: exact name@version only.
   const allowFresh = new Set((policy.fresh?.allow ?? []).map((a) => `${a.name}@${a.version}`));
@@ -193,6 +218,11 @@ export async function checkOnline(pkgs, policy, { fetchImpl = fetch, now = new D
       } catch (e) {
         errors.push(`${name}: could not read registry metadata (${e.message}); unknown is not a pass`);
         continue;
+      }
+      // A name registered days ago is how invented package names get squatted: assistants suggest it, someone claims it.
+      const nameAge = (now.getTime() - new Date(doc?.time?.created ?? NaN).getTime()) / DAY_MS;
+      if (minNameDays && !allowNames.has(name) && !(nameAge >= minNameDays)) {
+        errors.push(`${name}: the package itself is ${Number.isNaN(nameAge) ? "of unknown age" : `only ${nameAge.toFixed(1)} days old`}; names younger than ${minNameDays} days need a review and an entry in names.allow`);
       }
       for (const version of byName.get(name)) {
         const published = doc?.time?.[version];
@@ -307,6 +337,10 @@ export async function main(argv = process.argv.slice(2), { fetchImpl = fetch, lo
         continue;
       }
       review.push({ label, ...d });
+      for (const name of new Set(d.added.map((p) => p.name))) {
+        const like = lookalike(name, policy);
+        if (like) errors.push(`${label}: ${name} looks like ${like}; if it is really the package you want, add it to names.allow with a reason`);
+      }
       toCheckOnline.push(...d.added, ...d.changed);
     } else {
       try {
