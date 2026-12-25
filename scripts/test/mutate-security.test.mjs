@@ -177,4 +177,12 @@ describe("CLI", () => {
     assert.equal((await capture(() => main(["--mutants", write("k2.json", [KILLED]), "--only", "nope", ...base]))).code, 2);
     assert.equal((await capture(() => main(["--mutants", write("k3.json", [KILLED]), "--check", ...base]))).code, 0);
   });
+
+  test("a list can bring its own test command", async () => {
+    const dir = fakeProject();
+    const file = join(dir, "list.json");
+    const mutants = [{ id: "bad", file: "src/a.js", search: "GOOD", replace: "BAD", why: "the check is replaced" }];
+    writeFileSync(file, JSON.stringify({ command: [process.execPath, "check.mjs"], mutants }));
+    assert.equal(await main(["--mutants", file, "--project", dir]), 0); // no node_modules: only the command can run
+  });
 });

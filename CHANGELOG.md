@@ -7,6 +7,9 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 ## [Unreleased]
 
 ### Changed
+- The Vercel example is now a small Next.js app that builds. CI runs `next build`, scans the real client bundle and runs 7 browser tests against the production build. Correction to an earlier entry: on self-hosted `next start` 16.5.3 the page also hydrated without the CSP on the forwarded request headers, because Next copies middleware response headers there; setting it explicitly stays, as the Next.js guide says.
+- Mutation testing also covers the Supabase migrations and the Vercel example (33 mutants each, 157 in total). The first run found 16 controls no test protected; all have tests now.
+- Supabase migration [`20261225000001_schedule_purges.sql`](examples/supabase/supabase/migrations/20261225000001_schedule_purges.sql): pg_cron runs `app.purge_rate_hits` daily and trims its own run history. 8 new pgTAP assertions (51 in total).
 - CI: docs-only pull requests (only `.md`, `LICENSE` or images changed) skip the heavy jobs (Supabase, pgTAP, ZAP, CodeQL, example suites) through a `changes` job; skipped jobs count as passed for required checks. Fail-safe: if the check cannot decide, everything runs.
 
 ### Added

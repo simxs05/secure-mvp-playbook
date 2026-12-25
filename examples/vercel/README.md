@@ -11,9 +11,14 @@ The security-critical pieces of a Next.js app on Vercel, with the logic pulled i
 | [`lib/cron-auth.ts`](lib/cron-auth.ts) | Cron auth that fails closed and compares in constant time |
 | [`lib/env.ts`](lib/env.ts) | No secrets via `NEXT_PUBLIC_`, loud failures on missing vars, feature gating |
 | [`app/api/cron/cleanup/route.ts`](app/api/cron/cleanup/route.ts) | A protected, uncached, idempotent cron route |
+| [`app/`](app) | A minimal app, rendered per request so every script gets the nonce |
+| [`e2e/app.e2e.ts`](e2e/app.e2e.ts) | Browser tests: the page hydrates under the strict CSP, an injected script does not run |
 | [`vercel.json`](vercel.json) · [`.vercelignore`](.vercelignore) · [`.env.example`](.env.example) | Region pinned to the database, cron schedule, per-route duration, nothing sensitive uploaded |
 
 ```bash
-npm install
-npm test   # 17 tests (incl. scripts/check-client-bundle.mjs)
+npm ci --ignore-scripts
+npm test                # 23 unit tests
+npm run build && npm run check:bundle   # scans the real client bundle
+npx playwright install chromium
+npm run test:e2e        # 7 browser tests against the production build
 ```

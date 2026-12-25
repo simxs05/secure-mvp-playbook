@@ -50,7 +50,10 @@ jobs:
       - name: Docs match the repo (skill, chapter, invariant and mutant counts; AGENTS.md sections; links)
         run: node scripts/check-docs.mjs
       - name: Every security mutant still matches the code it targets (the full run is in mutation.yml)
-        run: node scripts/mutate-security.mjs --check
+        run: |
+          node scripts/mutate-security.mjs --check
+          node scripts/mutate-security.mjs --check --mutants scripts/security-mutants.supabase.json
+          node scripts/mutate-security.mjs --check --mutants scripts/security-mutants.vercel.json
 
   diff-guard:
     if: github.event_name == 'pull_request'

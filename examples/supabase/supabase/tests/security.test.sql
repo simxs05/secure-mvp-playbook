@@ -1,7 +1,7 @@
 -- pgTAP: run with `supabase test db`. Everything happens in one transaction and is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(51);
 
 -- Seed as the owner: two tenants, one user each.
 insert into public.orgs (id, name) values
@@ -27,6 +27,7 @@ select is((select count(*)::int from public.documents where org_id = '00000000-0
 select is((select count(*)::int from public.documents), 1, 'tenant A sees only its own documents');
 select is((select count(*)::int from public.v_documents), 1, 'security_invoker view still applies RLS');
 select is((select count(*)::int from public.orgs), 1, 'tenant A sees only its own org');
+select is((select count(*)::int from public.memberships), 1, 'a user sees only their own memberships');
 select throws_ok($$ select * from public.internal_notes $$, '42501', null, 'staff-only table is not readable');
 select throws_ok(
   $$ insert into public.documents (org_id, title, created_by)
@@ -75,6 +76,11 @@ select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c
            where n.nspname = 'public' and c.relkind = 'v'
              and not coalesce(c.reloptions @> array['security_invoker=true'], false)), 0,
   'every public view is security_invoker');
+select is((select array_agg(t order by t) from unnest(array['app.rate_limit_scopes', 'public.audit_log', 'public.internal_notes', 'public.rate_hits']) t
+           where not exists (select 1 from pg_policy p where p.polrelid = t::regclass and not p.polpermissive and p.polcmd = '*'
+             and pg_get_expr(p.polqual, p.polrelid) = 'false' and pg_get_expr(p.polwithcheck, p.polrelid) = 'false'
+             and p.polroles @> array['anon'::regrole::oid, 'authenticated'::regrole::oid])), null,
+  'staff-only tables keep their restrictive deny-all policy');
 select ok(not has_table_privilege('anon', 'public.documents', 'select'), 'anon cannot read documents');
 select ok(not has_table_privilege('authenticated', 'public.documents', 'truncate'), 'authenticated cannot TRUNCATE (it bypasses RLS)');
 select ok(not has_function_privilege('anon', 'app.is_member(uuid)', 'execute'), 'anon cannot execute helper functions');
@@ -188,5 +194,21 @@ select is((
       and (n.nspname is null or n.nspname in ('public', 'app'))
       and a.grantee in ('anon'::regrole, 'authenticated'::regrole)) s),
   '{}'::text[], 'default privileges give anon and authenticated nothing on future objects');
+
+-- ---------- Scheduled clean-up ----------
+select is((select count(*)::int from cron.job where jobname = 'purge-rate-hits' and active and command = 'select app.purge_rate_hits()'), 1,
+  'the global rate-limit purge is scheduled');
+select is((select count(*)::int from cron.job where jobname = 'purge-cron-history' and active
+             and command like 'delete from cron.job_run_details where end_time < now() - interval%'), 1,
+  'the scheduler''s own run history is trimmed');
+insert into public.rate_hits (key, window_start, count) values
+  ('documents:gone-user', now() - interval '2 days', 1), ('documents:active-user', now(), 1);
+select app.purge_rate_hits();
+select ok(not exists (select 1 from public.rate_hits where key = 'documents:gone-user'), 'the purge deletes windows of users who never came back');
+select ok(exists (select 1 from public.rate_hits where key = 'documents:active-user'), 'the purge keeps current windows');
+select ok(not has_table_privilege('authenticated', 'cron.job', 'insert') and not has_table_privilege('anon', 'cron.job', 'insert'),
+  'browser roles cannot add scheduled jobs directly');
+select ok(not has_schema_privilege('authenticated', 'cron', 'usage') and not has_schema_privilege('anon', 'cron', 'usage'),
+  'browser roles cannot reach the scheduler schema');
 select * from finish();
 rollback;

@@ -9,7 +9,7 @@ This repo has four gates, all plain Node scripts with no dependencies. The first
 | Invariants | [`scripts/check-invariants.mjs`](../scripts/check-invariants.mjs) | Every rule in [`security/invariants.json`](../security/invariants.json) names tests that really exist, with the exact title, and are not skipped | Every push and pull request |
 | Diff guard | [`scripts/security-diff-guard.mjs`](../scripts/security-diff-guard.mjs) | The lines a pull request adds (and some it removes) contain no known dangerous pattern | Every pull request |
 | Evidence | [`scripts/security-evidence.mjs`](../scripts/security-evidence.mjs) | Runs the test suites, then reports each invariant as pass, fail or unknown, with the commit and date | Every push and pull request; the report is uploaded as the `security-evidence` artifact |
-| Mutation | [`scripts/mutate-security.mjs`](../scripts/mutate-security.mjs) | Removes or weakens one security control at a time in the Worker example and requires the test suite to fail every time | Weekly, on demand, and on pull requests that change the Worker source or tests. Every push checks that the mutant list still matches the code (`--check`) |
+| Mutation | [`scripts/mutate-security.mjs`](../scripts/mutate-security.mjs) | Removes or weakens one security control at a time in the Worker, Supabase and Vercel examples and requires the test suite to fail every time | Weekly, on demand, and on pull requests that change the Worker source or tests. Every push checks that the mutant list still matches the code (`--check`) |
 
 Run them locally before you push:
 
@@ -138,9 +138,17 @@ Safety and honesty rules built into the harness:
 - **The baseline must pass first.** A suite that already fails would "kill" every mutant.
 - **A timeout counts as detected** but is reported separately.
 
+**Three lists, one harness.** The Vercel list runs the example's Vitest suite. The Supabase list mutates the SQL migrations, and its suite is [`test-fresh-db.mjs`](../examples/supabase/scripts/test-fresh-db.mjs): every migration and the pgTAP tests in a brand-new local database, about a second per mutant. pg_cron is stubbed there, so the real extension is only exercised by the `supabase` and `pgtap` jobs.
+
+```bash
+node scripts/mutate-security.mjs --mutants scripts/security-mutants.vercel.json
+PGTAP_ADMIN_URL=postgresql://user:pass@localhost:5432/postgres \
+  node scripts/mutate-security.mjs --mutants scripts/security-mutants.supabase.json
+```
+
 **Why not Stryker.** [Stryker's Vitest runner](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) supports only Vitest's own pools (threads, forks and their vm variants) and not browser mode, while the Worker suite runs inside the Workers runtime through `@cloudflare/vitest-pool-workers`, whose docs say it replaces Vitest's Node worker with workerd. A hand-curated list is also closer to the question that matters here: not "is every line checked" but "is every security control checked". Check the current Stryker docs if you want generic mutation testing on Node code.
 
-**What it found.** The first run of 67 mutants killed 60. The 7 survivors were real gaps, each now closed by a new test: the absolute session timeout, `Math.random()` tokens, the length check in `timingSafeEqual` (strings that differ only by trailing NUL characters compared equal without it), the tenant filter on the API key list, the accept-time check that an inviter still holds the invited role, the PEM private key redaction, and the HSTS max-age value. The current list has 86 mutants and all of them are killed.
+**What it found.** The first run of 67 mutants killed 60. The 7 survivors were real gaps, each now closed by a new test: the absolute session timeout, `Math.random()` tokens, the length check in `timingSafeEqual` (strings that differ only by trailing NUL characters compared equal without it), the tenant filter on the API key list, the accept-time check that an inviter still holds the invited role, the PEM private key redaction, and the HSTS max-age value. The Worker list now has 91 mutants. Lists for the Supabase migrations and the Vercel example (33 each) were added later, and their first run found 16 more unprotected controls: among them a cron check that accepted any secret of the right length, `X-Frame-Options` tested by name but not value, five CSP directives nobody asserted, a middleware session gate no test exercised, and a memberships policy that could be opened to everyone. All 157 mutants are killed now.
 
 **Adding a control?** Add a mutant that removes it, run `node scripts/mutate-security.mjs --only <id>`, and make sure it is killed.
 
@@ -167,7 +175,7 @@ What we knowingly leave open, and why, is in the [accepted risks register](accep
 
 ## What the gates do NOT prove
 
-- **Mutation testing covers the mutants someone wrote.** All 72 being killed means those 72 changes are caught, not that every possible weakening is. It runs on the Worker example only.
+- **Mutation testing covers the mutants someone wrote.** All of them being killed means those changes are caught, not that every possible weakening is.
 - **They check known patterns, not intent.** The diff guard reads lines. A regression written in a form it does not recognise (building the SQL string at runtime, a renamed verification function, a new framework's way of turning off CSRF) passes. Review still matters.
 - **An exception is a human decision.** The guard checks that a reason exists, not that the reason is true.
 - **A passing invariant means its tests passed on the example code.** It says nothing about your deployed app, your platform settings (Supabase dashboard, Vercel and Cloudflare configuration, DNS, secret storage) or data already in production.
