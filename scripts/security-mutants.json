@@ -642,8 +642,8 @@
     {
       "id": "email-send-awaited",
       "file": "src/index.ts",
-      "search": "if (env.MODE === \"live\" && ctx) ctx.waitUntil(sending);\n  else await sending;",
-      "replace": "await sending;",
+      "search": "if (env.MODE === \"live\" && ctx) ctx.waitUntil(running);\n  else await running;",
+      "replace": "await running;",
       "why": "The response would take longer for an admin's address than for a stranger's, which reveals who the admins are."
     },
     {

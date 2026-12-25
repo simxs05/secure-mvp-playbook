@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-637%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-638%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -36,7 +36,7 @@ It covers the two stacks most small teams actually use:
 | 📖 **[29 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 174 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block that fails closed and checks resolved addresses) |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 175 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block that fails closed and checks resolved addresses) |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit (owner-only generic function, validated arguments, argument-free wrappers), audit trail. 51 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
 | 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, on one page, a list, a same-origin crawl or behind sign-in (`--login`, `--storage-state`), so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json), on any page |
 | 🍪 **[Cookie consent](examples/consent)** | Only if you need non-essential cookies: no tags before opt-in, "Reject all" as prominent as "Accept all", unticked categories, versioned consent record, always-visible withdrawal, Global Privacy Control as reject. Dependency free, 9 Playwright tests |
@@ -51,7 +51,7 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 174 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 175 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 51 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges, rate-limit abuse |
 | `test / vercel` | 23 unit tests, `next build`, the client-bundle secret scan on the real bundle, then 7 browser tests (hydration under the strict CSP, nonces, injected scripts, redirects) |
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser, across a crawl and after sign-in; fails on a host missing from the data inventory (12 tests) |

@@ -173,17 +173,18 @@ function field(body: Body, name: string): string | null {
 }
 
 /**
- * Sends mail without letting the caller see whether anything was sent. Only some addresses get mail (an admin, a
- * new subscriber), so an error or a slow provider that reached the response would say which. In live mode it runs
- * after the response; a failure is logged and counted towards the error-spike alert instead of becoming a 500.
+ * Runs the part of a request that depends on whether an address is known, without letting the caller see it. Only
+ * some addresses get a row written and a mail sent, so an error, a slow provider or the extra database writes would
+ * all show in the response. In live mode this runs after the response. A failure is logged and counted towards the
+ * error-spike alert instead of becoming a 500.
  */
-async function deliver(env: Env, ctx: ExecutionContext | undefined, to: string, subject: string, body: string): Promise<void> {
-  const sending = sendEmail(env, to, subject, body).catch(async (e) => {
+async function afterResponse(env: Env, ctx: ExecutionContext | undefined, work: () => Promise<void>): Promise<void> {
+  const running = work().catch(async (e) => {
     log("email.failed", { error: e }, "error"); // redacted: no address, no link
     await recordServerError(env);
   });
-  if (env.MODE === "live" && ctx) ctx.waitUntil(sending);
-  else await sending;
+  if (env.MODE === "live" && ctx) ctx.waitUntil(running);
+  else await running;
 }
 
 async function subscribe(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
@@ -205,19 +206,21 @@ async function subscribe(req: Request, env: Env, url: URL, ip: string, ctx?: Exe
   const byEmail = await rateLimit(env.DB, `sub:email:${emailKey}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429, { "Retry-After": "600" });
 
-  // Never re-mail an active, complained or bounced address, whoever submits it. The check is inside the
-  // upsert itself (not a SELECT before it), so a complaint webhook or a confirmation landing between
-  // the check and the write can't flip the row back to 'pending' and trigger a mail.
-  const token = randomToken();
-  const now = Date.now();
-  const res = await env.DB.prepare(
-    `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
-     ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3
-     WHERE subscribers.status NOT IN (${[...SUPPRESSED].map((x) => `'${x}'`).join(", ")})`,
-  )
-    .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
-    .run();
-  if (res.meta.changes === 1) await deliver(env, ctx, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
+  await afterResponse(env, ctx, async () => {
+    // Never re-mail an active, complained or bounced address, whoever submits it. The check is inside the
+    // upsert itself (not a SELECT before it), so a complaint webhook or a confirmation landing between
+    // the check and the write can't flip the row back to 'pending' and trigger a mail.
+    const token = randomToken();
+    const now = Date.now();
+    const res = await env.DB.prepare(
+      `INSERT INTO subscribers (email, status, token_hash, token_expires, created_at) VALUES (?1, 'pending', ?2, ?3, ?4)
+       ON CONFLICT (email) DO UPDATE SET status = 'pending', token_hash = ?2, token_expires = ?3
+       WHERE subscribers.status NOT IN (${[...SUPPRESSED].map((x) => `'${x}'`).join(", ")})`,
+    )
+      .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
+      .run();
+    if (res.meta.changes === 1) await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
+  });
   // Same response for every case: no subscriber enumeration.
   return json({ ok: true }, 202);
 }
@@ -252,8 +255,9 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string, ctx?: Exe
   const byEmail = await rateLimit(env.DB, `magic:email:${await sha256Hex(emailBucket(email))}`, 3, 3600);
   if (!byIp.allowed || !byEmail.allowed) return json({ error: "rate_limited" }, 429);
 
-  const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
-  if (admin) {
+  await afterResponse(env, ctx, async () => {
+    const admin = await env.DB.prepare("SELECT id FROM admins WHERE email = ?1").bind(email).first<{ id: string }>();
+    if (!admin) return;
     const token = randomToken();
     // ASVS 5.0 6.6.2: a link belongs to the request that created it. Issuing a new one deletes that admin's
     // older unused links in the same transaction, so a link from an earlier request (an old email, a
@@ -266,8 +270,8 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string, ctx?: Exe
         Date.now() + MAGIC_TTL_MS,
       ),
     ]);
-    await deliver(env, ctx, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
-  }
+    await sendEmail(env, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
+  });
   return json({ ok: true }, 202); // identical response either way
 }
 

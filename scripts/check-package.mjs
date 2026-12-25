@@ -22,6 +22,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkOnline, lookalike, NPM_NAME_RE, onlyChars, packumentUrl } from "./dep-policy.mjs";
 
+// Fixed on purpose: a changed policy file must not be able to send these requests to another host.
+const REGISTRY = "https://registry.npmjs.org/";
 const URL_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789@/._~-";
 
 /** "name", "name@1.2.3", "@scope/name@1.2.3" -> { name, version } (version null means latest). */
@@ -43,7 +45,7 @@ export async function checkPackage(spec, policy, { fetchImpl = fetch, now = new 
   const safeName = onlyChars(name, URL_CHARS);
   let doc;
   try {
-    const res = await fetchImpl(packumentUrl(policy.registry ?? "https://registry.npmjs.org/", safeName), { headers: { accept: "application/json" } });
+    const res = await fetchImpl(packumentUrl(REGISTRY, safeName), { headers: { accept: "application/json" } });
     if (res.status === 404) return errors.push("does not exist on the registry. If an assistant suggested it, it made the name up"), done();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     doc = await res.json();

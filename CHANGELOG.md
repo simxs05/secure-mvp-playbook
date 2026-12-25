@@ -70,7 +70,7 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ### Security
 
-- **The Worker example revealed admin addresses during an email outage.** The sign-in route answered `500` for an admin and `202` for anyone else when the email provider failed, and took longer for an admin when it worked. Signup had the same flaw for subscribed addresses. Mail is now sent after the response, and failures are logged and counted. **If you copied `magicLink()` or `subscribe()`, take this fix.** Found while testing a real Cloudflare deployment.
+- **The Worker example revealed admin addresses during an email outage.** The sign-in route answered `500` for an admin and `202` for anyone else when the email provider failed, and took longer for an admin when it worked. Signup had the same flaw for subscribed addresses. The lookup, the database writes and the mail now all happen after the response, and failures are logged and counted. **If you copied `magicLink()` or `subscribe()`, take this fix.** Found while testing a real Cloudflare deployment.
 
 ## [1.0.0] - 2026-12-22
 

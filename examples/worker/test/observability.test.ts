@@ -232,7 +232,7 @@ describe("alert wiring", () => {
 
   it("turns a thrown error into a generic 500, counts it, and logs it without personal data", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    await env.DB.prepare("ALTER TABLE subscribers RENAME TO subscribers_away").run();
+    await env.DB.prepare("ALTER TABLE rate_limits RENAME TO rate_limits_away").run();
     try {
       const res = await call("/api/subscribe", {
         method: "POST",
@@ -242,7 +242,7 @@ describe("alert wiring", () => {
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({ error: "internal" });
     } finally {
-      await env.DB.prepare("ALTER TABLE subscribers_away RENAME TO subscribers").run();
+      await env.DB.prepare("ALTER TABLE rate_limits_away RENAME TO rate_limits").run();
     }
     expect(await env.DB.prepare("SELECT SUM(count) AS n FROM error_counts").first("n")).toBe(1);
     const line = error.mock.calls.map((c) => String(c[0])).find((l) => l.includes("request.error"));

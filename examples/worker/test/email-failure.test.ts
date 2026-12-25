@@ -53,12 +53,31 @@ describe("when email delivery fails", () => {
 
   it("the response does not wait for the email provider, so its delay is not a signal either", async () => {
     let release = (_: Response) => {};
-    providers(() => new Promise<Response>((r) => (release = r)));
+    const answer = new Promise<Response>((r) => (release = r));
+    providers(() => answer);
     const admin = await ask("/api/admin/magic-link", "boss@example.com", "1.1.1.1"); // would hang here if awaited
     expect(admin.status).toBe(202);
     release(new Response("{}"));
     await admin.done();
     expect(await errorCount()).toBe(0);
+  });
+
+  it("the response does not wait for the work only a known address causes, such as database writes", async () => {
+    providers(async () => new Response("{}"));
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = { bind: () => slow, first: () => gate.then(() => null), run: () => gate.then(() => ({ meta: { changes: 0 } })) };
+    const DB = new Proxy(env.DB, {
+      get: (db, k) => (k === "prepare" ? (sql: string) => (/FROM admins|INTO subscribers/.test(sql) ? slow : db.prepare(sql)) : Reflect.get(db, k)),
+    });
+    const pending: Array<() => Promise<void>> = [];
+    for (const path of ["/api/admin/magic-link", "/api/subscribe"]) {
+      const res = await ask(path, "boss@example.com", "1.1.1.1", { ...live, DB: DB as never }); // would hang here if awaited
+      expect(res.status, path).toBe(202);
+      pending.push(res.done);
+    }
+    release();
+    await Promise.all(pending.map((done) => done()));
   });
 
   it("a missing EMAIL_FROM is named in the log instead of failing at the provider", async () => {
@@ -68,6 +87,6 @@ describe("when email delivery fails", () => {
     expect(res.status).toBe(202);
     expect(errors.join()).toContain("EMAIL_FROM");
     expect(errors.join()).not.toContain("boss@example.com");
-    expect(spy.mock.calls.every(([u]) => !String(u).includes("resend.com"))).toBe(true);
+    expect(spy.mock.calls.map(([u]) => new URL(String(u)).hostname)).toEqual(["challenges.cloudflare.com"]);
   });
 });
