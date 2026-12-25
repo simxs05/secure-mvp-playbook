@@ -520,6 +520,32 @@
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "a new rate-limit window deletes the caller's expired windows" },
         { "suite": "supabase", "file": "examples/supabase/supabase/tests/security.test.sql", "test": "database-level rate limit holds even if the API is bypassed" }
       ]
+    },
+    {
+      "id": "SEC-040",
+      "title": "Every Worker route and tenant operation has a declared access level, and the code matches it",
+      "rationale": "Missing authorization on one forgotten endpoint is among the most common serious web flaws. The matrix file forces a decision for each route, and the tests are generated from it, so a new route without an entry fails the build.",
+      "severity": "critical",
+      "asvs": ["8.2.1", "8.2.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/authz-matrix.test.ts", "test": "every route in the Worker is listed, and every listed route exists" },
+        { "suite": "worker", "file": "examples/worker/test/authz-matrix.test.ts", "test": "signed-out callers get 401 on every route that needs a session, and only there" },
+        { "suite": "worker", "file": "examples/worker/test/authz-matrix.test.ts", "test": "a session without the CSRF token is refused on every route that needs one" },
+        { "suite": "worker", "file": "examples/worker/test/authz-matrix.test.ts", "test": "being signed in does not replace the provider signature" },
+        { "suite": "worker", "file": "examples/worker/test/authz-matrix.test.ts", "test": "each role can do exactly what the matrix says, and outsiders nothing" }
+      ]
+    },
+    {
+      "id": "SEC-041",
+      "title": "An email failure or a slow email provider never reveals whether an address is known",
+      "rationale": "Only known addresses get mail, so an error or delay from the email provider that reaches the response tells an anonymous caller which addresses belong to admins or subscribers.",
+      "severity": "high",
+      "asvs": ["16.5.2"],
+      "evidence": [
+        { "suite": "worker", "file": "examples/worker/test/email-failure.test.ts", "test": "the sign-in route answers the same for an admin and a stranger" },
+        { "suite": "worker", "file": "examples/worker/test/email-failure.test.ts", "test": "signup answers the same for a new and an already active address" },
+        { "suite": "worker", "file": "examples/worker/test/email-failure.test.ts", "test": "the response does not wait for the email provider, so its delay is not a signal either" }
+      ]
     }
   ]
 }

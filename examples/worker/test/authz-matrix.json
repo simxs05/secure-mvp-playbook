@@ -1,0 +1,26 @@
+{
+  "$comment": "Who may do what. authz-matrix.test.ts builds its cases from this file and fails when src/index.ts has a route that is not listed here, so a new endpoint can't ship without someone deciding who may call it. Access levels: public (no sign-in; the route has its own abuse controls), signature (provider signature on the raw body), session (signed in), session+csrf (signed in and a CSRF token).",
+  "routes": {
+    "POST /api/subscribe": "public",
+    "GET /api/confirm": "public",
+    "POST /api/confirm": "public",
+    "POST /api/admin/magic-link": "public",
+    "GET /api/admin/verify": "public",
+    "POST /api/admin/verify": "public",
+    "GET /api/admin/session": "session",
+    "POST /api/admin/export": "session+csrf",
+    "POST /api/admin/logout": "session+csrf",
+    "POST /api/admin/logout-all": "session+csrf",
+    "POST /api/webhooks/email": "signature",
+    "POST /csp-report": "public",
+    "GET /healthz": "public"
+  },
+  "tenantOperations": {
+    "invite a member": ["admin", "owner"],
+    "invite an admin": ["admin", "owner"],
+    "invite an owner": ["owner"],
+    "revoke an invite": ["admin", "owner"],
+    "create an API key": ["admin", "owner"],
+    "revoke an API key": ["admin", "owner"]
+  }
+}

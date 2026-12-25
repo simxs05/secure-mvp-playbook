@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Tests for the supply-chain scripts
-        run: node --test scripts/test/dep-policy.test.mjs scripts/test/sbom.test.mjs scripts/test/hygiene-issue.test.mjs
+        run: node --test scripts/test/dep-policy.test.mjs scripts/test/check-package.test.mjs scripts/test/sbom.test.mjs scripts/test/hygiene-issue.test.mjs
 
       - name: Offline policy (and the list of new packages on a pull request)
         env:

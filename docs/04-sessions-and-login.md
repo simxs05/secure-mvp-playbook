@@ -5,7 +5,7 @@
 - **Session theft:** a session ID leaks through a log line, a URL, an analytics script or a database dump, and the attacker uses it directly.
 - **Session fixation:** the attacker plants a known session ID in the victim's browser before login; after login, that ID is now authenticated.
 - **Forever sessions:** an admin logged in on a shared laptop months ago is still logged in.
-- **Account enumeration:** the login form says "no account with that email", which tells an attacker which emails to target.
+- **Account enumeration:** the login form says "no account with that email", which tells an attacker which emails to target. The quieter version: the text is identical, but only real accounts trigger an email, so a provider outage answers `500` for them and `202` for everyone else, or the reply just takes longer. The example sends mail after the response (`deliver()` in [`src/index.ts`](../examples/worker/src/index.ts)) and tests both.
 
 ## The decisions
 

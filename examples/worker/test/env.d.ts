@@ -16,3 +16,8 @@ declare namespace Cloudflare {
     ERROR_SPIKE_THRESHOLD?: string;
   }
 }
+
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}

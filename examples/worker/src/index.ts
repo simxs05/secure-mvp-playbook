@@ -52,7 +52,7 @@ const MAX_WEBHOOK_BODY = 256 * 1024;
 const SUPPRESSED = new Set(["active", "complained", "bounced"]);
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     // Safe by default: mock mode refuses to run unless explicitly allowed (never in production), and live
     // mode refuses to run without an https APP_ORIGIN (links in emails and the CSRF origin check use it).
     if (env.MODE !== "live" && env.ALLOW_MOCK !== "true") return json({ error: "misconfigured" }, 503);
@@ -65,7 +65,7 @@ export default {
       if (isHoneypotPath(url.pathname)) return await handleHoneypot(env, req, "path");
       if (isCanaryKey(env, presentedKey(req))) return await handleHoneypot(env, req, "canary_key");
 
-      const res = await route(req, env, url, ip);
+      const res = await route(req, env, url, ip, ctx);
       if (res.status >= 500) await recordServerError(env);
       if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html")) return res;
       return applyPrivacySignals(req, withCspReporting(res, env.APP_ORIGIN));
@@ -86,16 +86,16 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 
-async function route(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+async function route(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   switch (`${req.method} ${url.pathname}`) {
     case "POST /api/subscribe":
-      return await subscribe(req, env, url, ip);
+      return await subscribe(req, env, url, ip, ctx);
     case "GET /api/confirm":
       return interstitial(url, "/api/confirm", "Confirm your subscription");
     case "POST /api/confirm":
       return await confirm(req, env);
     case "POST /api/admin/magic-link":
-      return await magicLink(req, env, url, ip);
+      return await magicLink(req, env, url, ip, ctx);
     case "GET /api/admin/verify":
       return interstitial(url, "/api/admin/verify", "Sign in");
     case "POST /api/admin/verify":
@@ -172,7 +172,21 @@ function field(body: Body, name: string): string | null {
   return typeof v === "string" ? v : null;
 }
 
-async function subscribe(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+/**
+ * Sends mail without letting the caller see whether anything was sent. Only some addresses get mail (an admin, a
+ * new subscriber), so an error or a slow provider that reached the response would say which. In live mode it runs
+ * after the response; a failure is logged and counted towards the error-spike alert instead of becoming a 500.
+ */
+async function deliver(env: Env, ctx: ExecutionContext | undefined, to: string, subject: string, body: string): Promise<void> {
+  const sending = sendEmail(env, to, subject, body).catch(async (e) => {
+    log("email.failed", { error: e }, "error"); // redacted: no address, no link
+    await recordServerError(env);
+  });
+  if (env.MODE === "live" && ctx) ctx.waitUntil(sending);
+  else await sending;
+}
+
+async function subscribe(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   const body = await readBody(req);
   if (body === TOO_LARGE) return tooLarge();
   const rawEmail = field(body, "email");
@@ -203,7 +217,7 @@ async function subscribe(req: Request, env: Env, url: URL, ip: string): Promise<
   )
     .bind(email, await sha256Hex(token), now + CONFIRM_TTL_MS, now)
     .run();
-  if (res.meta.changes === 1) await sendEmail(env, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
+  if (res.meta.changes === 1) await deliver(env, ctx, email, "Confirm your subscription", `${env.APP_ORIGIN}/api/confirm?token=${token}`);
   // Same response for every case: no subscriber enumeration.
   return json({ ok: true }, 202);
 }
@@ -223,7 +237,7 @@ async function confirm(req: Request, env: Env): Promise<Response> {
   return json({ ok: true });
 }
 
-async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<Response> {
+async function magicLink(req: Request, env: Env, url: URL, ip: string, ctx?: ExecutionContext): Promise<Response> {
   const body = await readBody(req);
   if (body === TOO_LARGE) return tooLarge();
   const rawEmail = field(body, "email");
@@ -252,7 +266,7 @@ async function magicLink(req: Request, env: Env, url: URL, ip: string): Promise<
         Date.now() + MAGIC_TTL_MS,
       ),
     ]);
-    await sendEmail(env, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
+    await deliver(env, ctx, email, "Your sign-in link", `${env.APP_ORIGIN}/api/admin/verify?token=${token}`);
   }
   return json({ ok: true }, 202); // identical response either way
 }

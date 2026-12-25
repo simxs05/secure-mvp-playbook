@@ -84,8 +84,21 @@ On a pull request it also prints **every package the PR adds or changes**, per l
 Online, only on pull requests that change a lockfile, and only for the packages they add or change, it asks the npm registry for each version's publish date and deprecation notice:
 
 - **Published less than 7 days ago**: fails. The same window as the Dependabot cooldown, but this one also covers the transitive packages Dependabot's cooldown doesn't look at. If you have reviewed the release (changelog, diff, who published it), add it to `fresh.allow` with the exact version and a reason, and remove the entry once it is older than the window.
+- **Package first registered less than 30 days ago**: fails, whatever the version. Reviewed exceptions go in `names.allow`.
 - **Deprecated**: fails, unless the package is in `deprecated.allow` with a reason.
 - **Not found, or the registry didn't answer**: fails. Unknown is never a pass.
+
+With `--base`, a newly added name that is one typo away from a popular package (`names.popular`) fails as well.
+
+### Before the install, not after
+
+CI sees the lockfile when the package is already on someone's laptop. AI assistants make this worse: they suggest names that don't exist, and attackers register those names and wait ("slopsquatting"). So check first:
+
+```sh
+node scripts/check-package.mjs zod @supabase/ssr some-new-helper
+```
+
+[`check-package.mjs`](../scripts/check-package.mjs) refuses a package that doesn't exist, looks like a popular one, was registered in the last 30 days, has a version younger than 7 days, is deprecated, or has fewer than 1,000 downloads a week. `AGENTS.md` tells coding agents to run it before every install. It sends the names to the npm registry, so don't use it for private packages. A pass means none of these signals fired, not that the code is safe.
 
 Locally:
 
@@ -93,7 +106,7 @@ Locally:
 node scripts/dep-policy.mjs                                 # offline checks
 node scripts/dep-policy.mjs --base origin/main              # plus the list of new or changed packages
 node scripts/dep-policy.mjs --base origin/main --online     # plus registry age and deprecation
-node --test scripts/test/dep-policy.test.mjs                # 19 tests with fixture lockfiles
+node --test scripts/test/dep-policy.test.mjs                # with fixture lockfiles
 ```
 
 `npm audit` and the [dependency review action](../.github/workflows/dependency-review.yml) cover the other half: known vulnerabilities. The policy covers what a vulnerability database can't see yet: a package that is brand new, comes from somewhere odd, or runs code on install.
@@ -159,7 +172,7 @@ gh attestation verify secure-mvp-playbook-v1.0.0.tar.gz \
 ## What this still does not cover
 
 - **A malicious package that is old enough and not yet known.** The age check buys time for the community to notice; it doesn't detect anything. Code review of new dependencies, and keeping their number small, still matter most.
-- **Typosquats by name.** The policy flags new packages for review and fails brand-new releases, but it doesn't compare names against popular packages. Read the review list.
+- **Typosquats of packages not on the list.** Names are compared with `names.popular`, which holds about a hundred packages, and very short names are skipped. Add the packages your project depends on, and still read the review list.
 - **The `security-gates.yml` evidence job** still runs plain `npm ci`. It installs the same lockfiles as `test.yml`, so switching it is a one-word change; it is left to whoever next edits that workflow.
 - **Your laptop.** CI ignores install scripts; `npm install` on a developer machine still runs them unless you set `ignore-scripts` in your npm config.
 - **Reproducible builds.** The examples have no build output to reproduce. The attested artifact is the source archive, which proves origin, not that a binary matches its source.

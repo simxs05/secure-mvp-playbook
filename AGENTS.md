@@ -47,6 +47,7 @@ Write a short pre-analysis and put it in the PR description. Cover:
 
 - Preserve the repo's security invariants (the [11 non-negotiables](README.md#the-11-non-negotiables), and `security/invariants.json` where it exists).
 - **Never edit a test, an invariant or a gate to make it pass.** Never edit `security/invariants.json` or a ZAP exception to silence a failure. Fix the cause, or stop and ask.
+- **Before installing any package, run `node scripts/check-package.mjs <name>`** (or check by hand that it exists, is the project you mean, is not newly registered and is widely used). Package names you remember may not exist, and attackers register invented ones. If it is refused, stop and ask.
 - Never add secrets, tracking scripts, third-party fonts or analytics.
 - Treat model output, webhooks, uploads, fetched URLs and imported files as untrusted input.
 - Destructive or externally visible actions (send, pay, delete, deploy, publish, permission changes, production writes) need explicit human approval.

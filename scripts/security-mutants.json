@@ -638,6 +638,27 @@
       "search": "WHERE subscribers.status NOT IN (",
       "replace": "WHERE 1 = 1 OR subscribers.status NOT IN (",
       "why": "An active, complained or bounced address would be flipped back to pending and mailed again."
+    },
+    {
+      "id": "email-send-awaited",
+      "file": "src/index.ts",
+      "search": "if (env.MODE === \"live\" && ctx) ctx.waitUntil(sending);\n  else await sending;",
+      "replace": "await sending;",
+      "why": "The response would take longer for an admin's address than for a stranger's, which reveals who the admins are."
+    },
+    {
+      "id": "email-failure-uncounted",
+      "file": "src/index.ts",
+      "search": "log(\"email.failed\", { error: e }, \"error\"); // redacted: no address, no link\n    await recordServerError(env);",
+      "replace": "",
+      "why": "An email outage would be invisible to the operator as well as to the caller."
+    },
+    {
+      "id": "unlisted-admin-route",
+      "file": "src/index.ts",
+      "search": "    case \"GET /healthz\": {",
+      "replace": "    case \"GET /api/admin/debug\":\n      return json({ ok: true });\n    case \"GET /healthz\": {",
+      "why": "A new endpoint without an access decision would ship unnoticed."
     }
   ]
 }
