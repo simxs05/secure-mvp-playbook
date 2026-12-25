@@ -79,10 +79,14 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts # no dependency install scripts; see docs/27-supply-chain.md
       - run: npm test # includes the client-bundle secret check against generated fixtures
-      # This example has no Next.js build, so the check runs on the shipped source as a gate.
-      # In a real app run it right after `next build`: npm run check:bundle (scans .next/static).
-      - name: Client bundle secret check
-        run: node scripts/check-client-bundle.mjs app lib middleware.ts next.config.ts
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Client bundle secret check (the real bundle, then the source)
+        run: npm run check:bundle && node scripts/check-client-bundle.mjs app lib middleware.ts next.config.ts
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests against the production build
+        run: npm run test:e2e
 
   privacy-audit:
     needs: changes

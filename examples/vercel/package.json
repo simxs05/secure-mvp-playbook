@@ -2,6 +2,27 @@
   "name": "secure-mvp-vercel-example",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run", "check:bundle": "node scripts/check-client-bundle.mjs" },
-  "devDependencies": { "vitest": "^4.1.0" }
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check:bundle": "node scripts/check-client-bundle.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "typescript": "6.0.3",
+    "vitest": "^4.1.0"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "overrides": {
+    "baseline-browser-mapping": "2.11.44"
+  }
 }

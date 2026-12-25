@@ -1,0 +1,240 @@
+{
+  "project": "examples/supabase",
+  "command": [
+    "node",
+    "scripts/test-fresh-db.mjs"
+  ],
+  "mutants": [
+    {
+      "id": "documents-read-any-tenant",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "for select to authenticated using (app.is_member(org_id));",
+      "replace": "for select to authenticated using (true);",
+      "why": "Any signed-in user could read every tenant's documents."
+    },
+    {
+      "id": "orgs-read-any-tenant",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "using (app.is_member(id));",
+      "replace": "using (true);",
+      "why": "Any signed-in user could list every customer of the product."
+    },
+    {
+      "id": "memberships-read-everyone",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "using (user_id = (select app.uid()));",
+      "replace": "using (true);",
+      "why": "Any signed-in user could read who belongs to which tenant."
+    },
+    {
+      "id": "documents-insert-any-tenant",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "with check (app.is_member(org_id) and created_by",
+      "replace": "with check (created_by",
+      "why": "A user could write rows into another tenant."
+    },
+    {
+      "id": "documents-spoofed-author",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": " and created_by = (select app.uid()));",
+      "replace": ");",
+      "why": "A user could create rows in a colleague's name."
+    },
+    {
+      "id": "is-member-ignores-user",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "where m.org_id = p_org and m.user_id = app.uid()",
+      "replace": "where m.org_id = p_org",
+      "why": "Every tenant with any member would count as the caller's own."
+    },
+    {
+      "id": "documents-rls-off",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "alter table public.documents      enable row level security; ",
+      "replace": "",
+      "why": "The table's policies would exist but not apply."
+    },
+    {
+      "id": "documents-rls-not-forced",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "alter table public.documents      force row level security;",
+      "replace": "",
+      "why": "Functions owned by the table owner would skip the policies."
+    },
+    {
+      "id": "view-runs-as-owner",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": " with (security_invoker = true)",
+      "replace": "",
+      "why": "The view would skip RLS and leak every tenant's rows."
+    },
+    {
+      "id": "internal-notes-granted",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "grant select on public.orgs,",
+      "replace": "grant select on public.internal_notes, public.orgs,",
+      "why": "Browser roles would hold a grant on a staff-only table."
+    },
+    {
+      "id": "internal-notes-no-safety-net",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "create policy internal_notes_no_client on public.internal_notes\n  as restrictive for all to anon, authenticated using (false) with check (false);",
+      "replace": "",
+      "why": "One permissive policy added later would open the staff-only table."
+    },
+    {
+      "id": "audit-log-no-safety-net",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "create policy audit_log_no_client on public.audit_log\n  as restrictive for all to anon, authenticated using (false) with check (false);",
+      "replace": "",
+      "why": "One permissive policy added later would expose or allow edits to the audit log."
+    },
+    {
+      "id": "anon-keeps-default-grants",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "revoke all on all tables in schema public from anon;",
+      "replace": "",
+      "why": "The hosted platform's default grants would stay on the public key's role."
+    },
+    {
+      "id": "authenticated-keeps-default-grants",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "revoke all on all tables in schema public from authenticated;",
+      "replace": "",
+      "why": "TRUNCATE and other default grants, which RLS does not cover, would stay."
+    },
+    {
+      "id": "documents-insert-every-column",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "grant insert (org_id, title, body, created_by) on public.documents",
+      "replace": "grant insert on public.documents",
+      "why": "A user could set server-owned columns such as created_at."
+    },
+    {
+      "id": "function-execute-not-revoked",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "revoke execute on all functions in schema app from public, anon, authenticated;",
+      "replace": "",
+      "why": "Postgres grants EXECUTE to PUBLIC by default, so internal functions would be callable."
+    },
+    {
+      "id": "empty-claims-raise",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "nullif(current_setting('request.jwt.claims', true), '')::jsonb",
+      "replace": "current_setting('request.jwt.claims', true)::jsonb",
+      "why": "Empty JWT claims would raise an error instead of denying."
+    },
+    {
+      "id": "is-member-search-path",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "language sql stable security definer\nset search_path = ''",
+      "replace": "language sql stable security definer",
+      "why": "A definer function without a pinned search_path can be hijacked with a shadow object."
+    },
+    {
+      "id": "audit-trigger-dropped",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "create trigger documents_audit after insert on public.documents\n  for each row execute function app.audit_document();",
+      "replace": "",
+      "why": "Document creation would leave no audit trail."
+    },
+    {
+      "id": "rate-limit-trigger-dropped",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "create trigger documents_rate_limit before insert on public.documents\n  for each row execute function app.documents_rate_limit();",
+      "replace": "",
+      "why": "The database would accept unlimited inserts when the API is bypassed."
+    },
+    {
+      "id": "purge-deletes-everything",
+      "file": "supabase/migrations/20261220000001_secure_multitenant.sql",
+      "search": "where window_start < now() - p_older_than",
+      "replace": "where true",
+      "why": "The nightly purge would also reset every live rate-limit counter."
+    },
+    {
+      "id": "sequences-keep-default-grants",
+      "file": "supabase/migrations/20261221000001_grants_hardening.sql",
+      "search": "revoke all on all sequences in schema public from anon, authenticated;",
+      "replace": "",
+      "why": "Browser roles could read and advance the audit log's sequence."
+    },
+    {
+      "id": "future-tables-open",
+      "file": "supabase/migrations/20261221000001_grants_hardening.sql",
+      "search": "alter default privileges in schema app revoke all on tables from anon, authenticated;",
+      "replace": "alter default privileges in schema app grant select on tables to authenticated;",
+      "why": "Every table added later would start readable by browser roles."
+    },
+    {
+      "id": "rate-limit-generic-callable",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "revoke execute on function app.hit_rate_limit(text, int, int) from public, anon, authenticated;",
+      "replace": "",
+      "why": "Signed-in users could call the generic limiter with arguments of their choosing (SEC-035)."
+    },
+    {
+      "id": "rate-limit-zero-window",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "p_window_s < 1 or",
+      "replace": "p_window_s < 0 or",
+      "why": "A zero window would raise division_by_zero."
+    },
+    {
+      "id": "rate-limit-max-unchecked",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "p_max > 100000",
+      "replace": "false",
+      "why": "A mistyped quota would silently disable the limit."
+    },
+    {
+      "id": "rate-limit-scope-unchecked",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "if p_scope is null or not exists (select 1 from app.rate_limit_scopes s where s.scope = p_scope) then",
+      "replace": "if false then",
+      "why": "Unknown scopes would create rows without bound."
+    },
+    {
+      "id": "rate-limit-never-blocks",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "return c <= p_max;",
+      "replace": "return true;",
+      "why": "The limiter would count and never refuse."
+    },
+    {
+      "id": "rate-limit-quota-raised",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "app.hit_rate_limit('documents', 20, 60)",
+      "replace": "app.hit_rate_limit('documents', 2000, 60)",
+      "why": "A quota raised by mistake would go unnoticed."
+    },
+    {
+      "id": "rate-limit-shared-key",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "coalesce(app.uid()::text, 'none')",
+      "replace": "'none'",
+      "why": "All users would share one bucket, so one could lock everyone out."
+    },
+    {
+      "id": "rate-limit-expired-kept",
+      "file": "supabase/migrations/20261222000001_rate_limit_hardening.sql",
+      "search": "delete from public.rate_hits where key = k and window_start < w;",
+      "replace": "",
+      "why": "Expired windows would pile up on every active user."
+    },
+    {
+      "id": "purge-not-scheduled",
+      "file": "supabase/migrations/20261225000001_schedule_purges.sql",
+      "search": "select cron.schedule('purge-rate-hits', '17 3 * * *', $$select app.purge_rate_hits()$$);",
+      "replace": "",
+      "why": "Rows of users who never return would stay forever."
+    },
+    {
+      "id": "cron-history-not-trimmed",
+      "file": "supabase/migrations/20261225000001_schedule_purges.sql",
+      "search": "select cron.schedule('purge-cron-history',",
+      "replace": "select ('purge-cron-history',",
+      "why": "pg_cron's own run history would grow forever."
+    }
+  ]
+}

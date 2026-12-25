@@ -227,7 +227,7 @@ Laid out under the headings of GDPR Art. 30(1). The Art. 30(5) exemption for org
 - **Categories of personal data (c):** key
 - **Recipients (d):** **TODO:** who receives this data; see the processor list below
 - **Transfers to third countries (e):** **TODO:** where the store is hosted, and the transfer mechanism if outside the EEA
-- **Retention (f):** Each rate-limit hit deletes the caller's own expired windows for that scope, so about one row per scope and user remains. app.purge_rate_hits(interval) deletes all old rows (default older than 1 day); only the server role can run it, and the example does not schedule it.
+- **Retention (f):** Each rate-limit hit deletes the caller's own expired windows for that scope, so about one row per scope and user remains. app.purge_rate_hits(interval) deletes all rows older than 1 day; pg_cron runs it daily (migration 20261225000001_schedule_purges.sql) and only the server role can call it.
 - **Security measures (g):** **TODO:** technical and organisational measures for this data
 - **Source in code:** examples/supabase/supabase/migrations/20261220000001_secure_multitenant.sql
 

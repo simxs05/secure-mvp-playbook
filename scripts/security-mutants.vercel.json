@@ -1,0 +1,236 @@
+{
+  "project": "examples/vercel",
+  "mutants": [
+    {
+      "id": "cron-missing-secret-allowed",
+      "file": "lib/cron-auth.ts",
+      "search": "if (!secret) return \"CRON_SECRET is not set\";",
+      "replace": "if (!secret) return null;",
+      "why": "A missing secret would no longer be reported as a deploy mistake."
+    },
+    {
+      "id": "cron-short-secret-allowed",
+      "file": "lib/cron-auth.ts",
+      "search": "secret.length < MIN_CRON_SECRET_LENGTH",
+      "replace": "secret.length < 1",
+      "why": "A guessable cron secret would be accepted."
+    },
+    {
+      "id": "cron-any-header",
+      "file": "lib/cron-auth.ts",
+      "search": "return diff === 0;",
+      "replace": "return true;",
+      "why": "Any header of the right length would run the job."
+    },
+    {
+      "id": "cron-response-skips-auth",
+      "file": "lib/cron-auth.ts",
+      "search": "if (!isAuthorizedCron(req, secret)) return",
+      "replace": "if (false) return",
+      "why": "Anyone could trigger the cron route."
+    },
+    {
+      "id": "unknown-routes-public",
+      "file": "lib/route-policy.ts",
+      "search": "return \"needs-session\";",
+      "replace": "return \"public\";",
+      "why": "A route nobody classified would be open instead of closed."
+    },
+    {
+      "id": "machine-prefix-unanchored",
+      "file": "lib/route-policy.ts",
+      "search": "/^\\/api\\/cron\\//",
+      "replace": "/\\/cron\\//",
+      "why": "Any path containing /cron/ would skip the session gate."
+    },
+    {
+      "id": "api-redirects-to-html",
+      "file": "lib/route-policy.ts",
+      "search": "if (pathname.startsWith(\"/api/\")) {",
+      "replace": "if (false) {",
+      "why": "API clients would get a login page instead of a 401."
+    },
+    {
+      "id": "next-control-characters",
+      "file": "lib/route-policy.ts",
+      "search": "!next.startsWith(\"/\") || /[\\x00-\\x1f\\x7f\\\\]/.test(next)",
+      "replace": "!next.startsWith(\"/\")",
+      "why": "Tab, newline and backslash tricks would reach the URL parser."
+    },
+    {
+      "id": "next-other-origin",
+      "file": "lib/route-policy.ts",
+      "search": "return u.origin === origin ? u.pathname + u.search + u.hash : \"/\";",
+      "replace": "return next;",
+      "why": "//evil.com would survive as a redirect target."
+    },
+    {
+      "id": "hsts-dropped",
+      "file": "lib/security-headers.ts",
+      "search": "  { key: \"Strict-Transport-Security\", value: \"max-age=63072000; includeSubDomains; preload\" },\n",
+      "replace": "",
+      "why": "Browsers would accept a downgrade to HTTP."
+    },
+    {
+      "id": "hsts-short",
+      "file": "lib/security-headers.ts",
+      "search": "max-age=63072000",
+      "replace": "max-age=60",
+      "why": "HSTS would expire after a minute."
+    },
+    {
+      "id": "frame-options-weak",
+      "file": "lib/security-headers.ts",
+      "search": "value: \"DENY\"",
+      "replace": "value: \"ALLOWALL\"",
+      "why": "The app could be framed for clickjacking."
+    },
+    {
+      "id": "nosniff-wrong",
+      "file": "lib/security-headers.ts",
+      "search": "value: \"nosniff\"",
+      "replace": "value: \"sniff\"",
+      "why": "Browsers would guess content types again."
+    },
+    {
+      "id": "csp-unsafe-inline-script",
+      "file": "lib/security-headers.ts",
+      "search": "'nonce-${nonce}' 'strict-dynamic'`",
+      "replace": "'nonce-${nonce}' 'unsafe-inline' 'strict-dynamic'`",
+      "why": "Inline scripts would run on browsers that ignore nonces."
+    },
+    {
+      "id": "csp-unsafe-eval",
+      "file": "lib/security-headers.ts",
+      "search": "'nonce-${nonce}' 'strict-dynamic'`",
+      "replace": "'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`",
+      "why": "Injected strings could be evaluated as code."
+    },
+    {
+      "id": "csp-connect-anywhere",
+      "file": "lib/security-headers.ts",
+      "search": "`connect-src 'self' https://${dbHost} wss://${dbHost}`",
+      "replace": "\"connect-src *\"",
+      "why": "An injected script could send a session token anywhere."
+    },
+    {
+      "id": "csp-framing-allowed",
+      "file": "lib/security-headers.ts",
+      "search": "frame-ancestors 'none'",
+      "replace": "frame-ancestors *",
+      "why": "Any site could frame the app."
+    },
+    {
+      "id": "csp-base-uri-open",
+      "file": "lib/security-headers.ts",
+      "search": "base-uri 'none'",
+      "replace": "base-uri *",
+      "why": "An injected <base> tag could redirect every relative script."
+    },
+    {
+      "id": "csp-object-src-open",
+      "file": "lib/security-headers.ts",
+      "search": "object-src 'none'",
+      "replace": "object-src *",
+      "why": "Plugins could be loaded from any origin."
+    },
+    {
+      "id": "csp-form-action-open",
+      "file": "lib/security-headers.ts",
+      "search": "form-action 'self'",
+      "replace": "form-action *",
+      "why": "An injected form could post credentials to another site."
+    },
+    {
+      "id": "csp-default-src-open",
+      "file": "lib/security-headers.ts",
+      "search": "default-src 'self'",
+      "replace": "default-src *",
+      "why": "Every resource type without its own rule would load from anywhere."
+    },
+    {
+      "id": "client-nonce-trusted",
+      "file": "lib/security-headers.ts",
+      "search": "headers.set(\"x-nonce\", nonce);",
+      "replace": "",
+      "why": "A nonce sent by the client would reach the page."
+    },
+    {
+      "id": "client-csp-forwarded",
+      "file": "lib/security-headers.ts",
+      "search": "headers.set(\"Content-Security-Policy\", csp);",
+      "replace": "",
+      "why": "A Content-Security-Policy sent by the client would reach the renderer."
+    },
+    {
+      "id": "public-env-secret-read",
+      "file": "lib/env.ts",
+      "search": "if (name.startsWith(PUBLIC_PREFIX)) throw",
+      "replace": "if (false) throw",
+      "why": "A server secret could live in a browser-visible variable."
+    },
+    {
+      "id": "missing-env-ignored",
+      "file": "lib/env.ts",
+      "search": "if (!value) throw",
+      "replace": "if (false) throw",
+      "why": "A missing secret would become undefined at runtime."
+    },
+    {
+      "id": "service-role-name-missed",
+      "file": "lib/env.ts",
+      "search": "SECRET|SERVICE_ROLE|",
+      "replace": "SECRET|",
+      "why": "A public variable named after the service-role key would not be flagged."
+    },
+    {
+      "id": "feature-half-configured",
+      "file": "lib/env.ts",
+      "search": "required.every(",
+      "replace": "required.some(",
+      "why": "A feature with only some of its secrets would be switched on."
+    },
+    {
+      "id": "middleware-static-nonce",
+      "file": "middleware.ts",
+      "search": "btoa(crypto.randomUUID())",
+      "replace": "\"static\"",
+      "why": "A constant nonce is one an attacker can copy."
+    },
+    {
+      "id": "middleware-no-session-gate",
+      "file": "middleware.ts",
+      "search": "decision === \"needs-session\" && !req.cookies.get(\"__Host-session\")",
+      "replace": "false",
+      "why": "Protected pages would be served to signed-out visitors."
+    },
+    {
+      "id": "middleware-no-csp",
+      "file": "middleware.ts",
+      "search": "res.headers.set(\"Content-Security-Policy\", csp);",
+      "replace": "",
+      "why": "The browser would get no policy at all."
+    },
+    {
+      "id": "bundle-service-role-missed",
+      "file": "scripts/check-client-bundle.mjs",
+      "search": "jwtRole(m) === \"service_role\"",
+      "replace": "false",
+      "why": "A service-role key in the browser bundle would pass."
+    },
+    {
+      "id": "bundle-hits-ignored",
+      "file": "scripts/check-client-bundle.mjs",
+      "search": "if (hits.length) {",
+      "replace": "if (false) {",
+      "why": "The check would print secrets and still exit 0."
+    },
+    {
+      "id": "bundle-nothing-scanned-ok",
+      "file": "scripts/check-client-bundle.mjs",
+      "search": "if (missing.length) {",
+      "replace": "if (false) {",
+      "why": "A missing build folder would count as clean."
+    }
+  ]
+}

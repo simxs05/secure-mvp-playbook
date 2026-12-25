@@ -2,7 +2,7 @@
 
 Vercel is where most startups ship their Next.js app: push to GitHub, get a preview per pull request, promote to production. It's excellent, and its defaults are not a security posture. This chapter covers what to set on day one, and the production incidents behind each rule.
 
-Example and tests: [`examples/vercel`](../examples/vercel) (config, middleware, a cron route and 13 tests for the security logic).
+Example and tests: [`examples/vercel`](../examples/vercel) (a small app that builds, with config, middleware, a cron route, unit tests for the security logic and browser tests against the production build).
 
 ## 1. Headers in config, not in pages
 
@@ -15,7 +15,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 ## 2. A real Content-Security-Policy
 
-- Generate a **nonce per request in middleware** and use `script-src 'self' 'nonce-…' 'strict-dynamic'`. No `'unsafe-inline'` for scripts. Set the CSP on the **forwarded request** headers too, not only on the response: Next.js reads the nonce for its own framework and page scripts from the request's `Content-Security-Policy` header ([Next.js CSP guide](https://nextjs.org/docs/app/guides/content-security-policy)). With only `x-nonce` forwarded, those scripts get no nonce, `'strict-dynamic'` blocks them, and the page never hydrates. The example's `nonceRequestHeaders()` in [`lib/security-headers.ts`](../examples/vercel/lib/security-headers.ts) does both.
+- Generate a **nonce per request in middleware** and use `script-src 'self' 'nonce-…' 'strict-dynamic'`. No `'unsafe-inline'` for scripts. Set the CSP on the **forwarded request** headers too, not only on the response: Next.js reads the nonce for its own framework and page scripts from the request's `Content-Security-Policy` header ([Next.js CSP guide](https://nextjs.org/docs/app/guides/content-security-policy)). Self-hosted `next start` (checked on 16.5.3) also copies the response header onto the request, but that is undocumented, so don't rely on it. A script without the nonce is blocked by `'strict-dynamic'` and the page never hydrates. The trap that does break it: a **statically prerendered** page has no per-request nonce, so render nonce-protected pages dynamically (`export const dynamic = "force-dynamic"` in [`app/layout.tsx`](../examples/vercel/app/layout.tsx)). The [browser tests](../examples/vercel/e2e/app.e2e.ts) run the production build and fail if hydration breaks. The example's `nonceRequestHeaders()` in [`lib/security-headers.ts`](../examples/vercel/lib/security-headers.ts) does both.
 - **Name the one database host in `connect-src`** (`https://<project>.supabase.co` and its `wss://` for realtime). An injected script then can't send a session token anywhere else.
 - `style-src 'unsafe-inline'` is a common, documented concession (many UI libraries inject styles); scripts are what matter most. Remove it if your stack allows.
 - List exact hosts for images (`images.remotePatterns`) and allowed origins for Server Actions (`experimental.serverActions.allowedOrigins`).

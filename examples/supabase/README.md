@@ -12,9 +12,12 @@ A migration and a pgTAP test suite that show the [chapter 15](../../docs/15-supa
 | Least-privilege grants (no TRUNCATE/TRIGGER/REFERENCES for browser roles) | end of the migration |
 | Database-level rate limit that holds even if the API is bypassed | trigger calling `app.hit_documents_rate_limit()` (no arguments, quota fixed on the server); the generic `app.hit_rate_limit()` is owner-only, rejects bad windows, quotas and unknown scopes, and deletes the caller's expired windows |
 | Append-only audit trail written by triggers | `audit_log` |
-| 43 assertions: isolation, spoofing, rate limit, a data-driven grants audit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
+| Clean-up scheduled with pg_cron: the global rate-limit purge and pg_cron's own run history | [`migrations/…_schedule_purges.sql`](supabase/migrations/20261225000001_schedule_purges.sql) |
+| 51 assertions: isolation, spoofing, rate limit, a data-driven grants audit, and catalog checks that fail if a future table/view/function breaks the rules | [`tests/security.test.sql`](supabase/tests/security.test.sql) |
 
 ```bash
 supabase db start   # needs Docker
 supabase test db
 ```
+
+[`scripts/test-fresh-db.mjs`](scripts/test-fresh-db.mjs) runs the same suite in a throwaway database on a local Postgres (no Docker, pg_cron stubbed). The mutation harness uses it; `supabase test db` is the authoritative run.

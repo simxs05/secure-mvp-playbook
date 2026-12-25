@@ -12,6 +12,9 @@
  *   node scripts/mutate-security.mjs --check            # only validate the mutant list against the sources
  *   node scripts/mutate-security.mjs --only id1,id2     # run some mutants
  *   node scripts/mutate-security.mjs --list             # print the mutants
+ *   node scripts/mutate-security.mjs --mutants scripts/security-mutants.vercel.json    # the Vercel example
+ *   node scripts/mutate-security.mjs --mutants scripts/security-mutants.supabase.json  # the SQL migrations
+ *                                                       # (needs PGTAP_ADMIN_URL, see examples/supabase/scripts)
  *   node scripts/mutate-security.mjs --json report.json # also write a machine-readable report
  *
  * Why not Stryker: its Vitest runner supports only Vitest's own pools (threads, forks, vmThreads, vmForks),
@@ -38,7 +41,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
 export const DEFAULT_MUTANTS = join(HERE, "security-mutants.json");
 const REQUIRED = ["id", "file", "search", "replace", "why"];
-const SKIP_COPY = new Set(["node_modules", ".wrangler", ".git"]);
+const SKIP_COPY = new Set(["node_modules", ".wrangler", ".git", ".next", "test-results"]);
 
 // ---------- mutant list ----------
 
@@ -58,11 +61,11 @@ export function applyMutant(content, mutant) {
   return content.slice(0, i) + mutant.replace + content.slice(i + mutant.search.length);
 }
 
-/** Reads a mutant list file: { project, mutants: [...] }. */
+/** Reads a mutant list file: { project, command?, mutants: [...] }. command replaces the default Vitest run. */
 export function loadMutants(file = DEFAULT_MUTANTS) {
   const data = JSON.parse(readFileSync(file, "utf8"));
   if (!data || !Array.isArray(data.mutants)) throw new Error(`${file}: expected an object with a "mutants" array`);
-  return { project: data.project ?? null, mutants: data.mutants };
+  return { project: data.project ?? null, command: data.command ?? null, mutants: data.mutants };
 }
 
 /** Returns a list of problems (empty when the list is valid against the project sources). */
@@ -254,6 +257,7 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(`mutate-security: ${e.message}`);
     return 2;
   }
+  command = command ?? list.command;
   const projectDir = resolve(projectArg ? projectArg : list.project ? resolve(dirname(file), "..", list.project) : ROOT);
   let mutants = list.mutants;
   if (only) {

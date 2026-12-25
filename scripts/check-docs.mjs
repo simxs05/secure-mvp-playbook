@@ -8,7 +8,7 @@
  *   (c) the README "N chapters" claim equals the number of docs/NN-*.md chapter files;
  *   (d) every docs/NN-*.md chapter is linked from the README;
  *   (e) the README "N invariants" claim equals the invariants in security/invariants.json;
- *   (f) the README "N ... mutants" claim equals the mutants in scripts/security-mutants.json;
+ *   (f) the README "N ... mutants" claim equals the mutants in every scripts/security-mutants*.json;
  *   (g) every relative Markdown link, in any Markdown file, resolves to a file or folder that exists.
  *
  *   node scripts/check-docs.mjs [--root <dir>]
@@ -114,12 +114,13 @@ export function checkReadme(root) {
     for (const m of claims) if (Number(m[1]) !== n) errors.push(`README.md:${lineOf(text, m.index)}: says "${m[0].replaceAll("[", "")}" but security/invariants.json has ${n}`);
   }
 
-  const mutPath = join(root, "scripts", "security-mutants.json");
-  if (existsSync(mutPath)) {
-    const n = JSON.parse(readFileSync(mutPath, "utf8")).mutants?.length ?? 0;
+  const scriptsDir = join(root, "scripts");
+  const mutLists = existsSync(scriptsDir) ? readdirSync(scriptsDir).filter((f) => /^security-mutants(\.[a-z0-9-]+)?\.json$/.test(f)) : [];
+  if (mutLists.length) {
+    const n = mutLists.reduce((sum, f) => sum + (JSON.parse(readFileSync(join(scriptsDir, f), "utf8")).mutants?.length ?? 0), 0);
     const claims = [...text.matchAll(/\b(\d+)\s+(?:targeted\s+)?(?:security\s+)?mutants\b/gi)];
     if (claims.length === 0) errors.push('README.md: no "N mutants" claim found');
-    for (const m of claims) if (Number(m[1]) !== n) errors.push(`README.md:${lineOf(text, m.index)}: says "${m[0]}" but scripts/security-mutants.json has ${n}`);
+    for (const m of claims) if (Number(m[1]) !== n) errors.push(`README.md:${lineOf(text, m.index)}: says "${m[0]}" but ${mutLists.length === 1 ? `scripts/${mutLists[0]} has` : `scripts/security-mutants*.json have`} ${n}`);
   }
   return errors;
 }

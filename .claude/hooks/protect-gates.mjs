@@ -13,6 +13,8 @@ const PROTECTED = [
   "scripts/check-invariants.mjs",
   "scripts/mutate-security.mjs",
   "scripts/security-mutants.json",
+  "scripts/security-mutants.supabase.json",
+  "scripts/security-mutants.vercel.json",
   ".zap/rules.tsv",
   ".github/workflows/",
   ".claude/hooks/",

@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { cronAuthResponse, isAuthorizedCron } from "../lib/cron-auth";
 import { classify, safeNext, unauthenticatedResponse } from "../lib/route-policy";
 import { buildCsp, nonceRequestHeaders, SECURITY_HEADERS } from "../lib/security-headers";
+import { middleware } from "../middleware";
 import { featureEnabled, leakedPublicSecrets, requireServerEnv } from "../lib/env";
 
 const SECRET = "x".repeat(40);
@@ -11,6 +12,10 @@ const cronReq = (auth?: string) => new Request("https://app.example.com/api/cron
 describe("cron auth", () => {
   it("accepts the right bearer secret", () => expect(isAuthorizedCron(cronReq(`Bearer ${SECRET}`), SECRET)).toBe(true));
   it("rejects a wrong secret", () => expect(isAuthorizedCron(cronReq("Bearer nope"), SECRET)).toBe(false));
+  it("rejects a wrong secret of exactly the right length", () => {
+    expect(isAuthorizedCron(cronReq(`Bearer ${"y".repeat(40)}`), SECRET)).toBe(false);
+    expect(isAuthorizedCron(cronReq(`Bearer ${"x".repeat(39)}y`), SECRET)).toBe(false);
+  });
   it("fails closed when the secret is not configured", () => {
     expect(isAuthorizedCron(cronReq("Bearer "), undefined)).toBe(false);
     expect(isAuthorizedCron(cronReq("Bearer "), "")).toBe(false);
@@ -38,6 +43,8 @@ describe("route policy", () => {
     expect(classify("/login")).toBe("public");
     expect(classify("/dashboard")).toBe("needs-session");
     expect(classify("/api/users")).toBe("needs-session");
+    // A machine prefix in the middle of a path must not skip the session gate.
+    for (const p of ["/files/cron/x", "/x/api/cron/y", "/x/api/webhooks/y", "/x/api/v1/y", "/login/admin"]) expect(classify(p)).toBe("needs-session");
   });
   it("returns JSON 401 for APIs and a redirect for pages", async () => {
     const api = unauthenticatedResponse("/api/users", "https://app.example.com");
@@ -52,13 +59,21 @@ describe("route policy", () => {
     for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", null])
       expect(safeNext(bad)).toBe("/");
     expect(safeNext("/a?b=1#c")).toBe("/a?b=1#c");
+    for (const odd of ["/a\tb", "/a\nb", "/a\\b", "/a\x7fb"]) expect(safeNext(odd)).toBe("/"); // never normalised, always refused
   });
 });
 
 describe("headers and CSP", () => {
   it("sets the baseline headers", () => {
-    const keys = SECURITY_HEADERS.map((h) => h.key);
-    for (const k of ["Strict-Transport-Security", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]) expect(keys).toContain(k);
+    // Values, not just names: "X-Frame-Options: ALLOWALL" is present and useless.
+    expect(Object.fromEntries(SECURITY_HEADERS.map((h) => [h.key, h.value]))).toEqual({
+      "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Cross-Origin-Opener-Policy": "same-origin",
+    });
   });
   it("pins connect-src to one database host and uses a nonce", () => {
     const csp = buildCsp("abc", "proj.supabase.co");
@@ -66,6 +81,21 @@ describe("headers and CSP", () => {
     expect(csp).toContain("connect-src 'self' https://proj.supabase.co wss://proj.supabase.co");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+  it("the CSP is exactly the intended policy, directive by directive", () => {
+    expect(buildCsp("abc", "db.test").split("; ")).toEqual([
+      "default-src 'self'",
+      "script-src 'self' 'nonce-abc' 'strict-dynamic'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self'",
+      "connect-src 'self' https://db.test wss://db.test",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "upgrade-insecure-requests",
+    ]);
   });
   it("middleware forwards the CSP on the request headers with the same nonce, where Next.js reads it", () => {
     const incoming = new Headers({ cookie: "a=b", "content-security-policy": "script-src 'nonce-attacker'", "x-nonce": "attacker" });
@@ -75,10 +105,26 @@ describe("headers and CSP", () => {
     expect(fwd.get("content-security-policy")).toBe(csp);
     expect(fwd.get("content-security-policy")).toContain("'nonce-n0nce'");
     expect(fwd.get("cookie")).toBe("a=b"); // everything else passes through
-    // And middleware.ts actually uses it for the forwarded request (Next isn't installed in this example).
-    const mw = readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
-    expect(mw).toMatch(/NextResponse\.next\(\{\s*request:\s*\{\s*headers:\s*nonceRequestHeaders\(req\.headers, nonce, csp\)/);
-    expect(mw).toMatch(/res\.headers\.set\("Content-Security-Policy", csp\)/);
+    // And the real middleware does it: Next encodes forwarded request headers as x-middleware-request-*.
+    const res = middleware(new NextRequest("https://app.example.com/", { headers: { "content-security-policy": "script-src 'nonce-attacker'" } }));
+    const sent = res.headers.get("content-security-policy");
+    expect(sent).toMatch(/'nonce-[A-Za-z0-9+/=]{40,}'/);
+    expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(sent);
+    expect(sent).toContain(`'nonce-${res.headers.get("x-middleware-request-x-nonce")}'`);
+  });
+});
+
+describe("middleware", () => {
+  const get = (path: string, cookie?: string) => middleware(new NextRequest(`https://app.example.com${path}`, { headers: cookie ? { cookie } : {} }));
+  it("stops signed-out visitors and lets a session cookie through to the handler's own check", () => {
+    expect(get("/dashboard").status).toBe(307);
+    expect(get("/api/users").status).toBe(401);
+    expect(get("/dashboard", "session=x").status).toBe(307); // only the __Host- cookie counts
+    expect(get("/dashboard", "__Host-session=x").status).toBe(200);
+    expect(get("/login").status).toBe(200);
+  });
+  it("uses a new nonce for every request", () => {
+    expect(get("/").headers.get("content-security-policy")).not.toBe(get("/").headers.get("content-security-policy"));
   });
 });
 

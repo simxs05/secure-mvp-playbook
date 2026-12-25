@@ -81,6 +81,12 @@ describe("check-docs", () => {
     assert.match(errors, /says "2 targeted security mutants" but scripts\/security-mutants\.json has 1/);
   });
 
+  test("(f) adds up every scripts/security-mutants*.json list", () => {
+    const list = (...ids) => JSON.stringify({ mutants: ids.map((id) => ({ id })) });
+    const dir = fixture({ "scripts/security-mutants.json": list("a", "b"), "scripts/security-mutants.vercel.json": list("c") });
+    assert.match(checkReadme(dir).join("\n"), /says "2 targeted security mutants" but scripts\/security-mutants\*\.json have 3/);
+  });
+
   test("(g) fails on a relative link that does not resolve, and ignores code, URLs and anchors", () => {
     const dir = fixture({ "docs/01-one.md": "# One\n\n[gone](missing.md) [ok](02-two.md) [up](../README.md#contents) ![img](img/x.png)\n" });
     assert.deepEqual(checkLinks(dir), [
