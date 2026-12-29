@@ -102,7 +102,7 @@ LLM03 (Supply Chain) and LLM04 (Data and Model Poisoning) matter if you fine-tun
 
 **What goes wrong.** A loop, a script on a free trial, or a prompt that makes the agent call tools forever spends the month's budget overnight.
 
-**The control.** Already implemented: [`cost-cap.ts`](../examples/worker/src/cost-cap.ts) reserves budget atomically **before** each paid call and fails closed at the daily cap; `reserveBudgetOrAlert` alerts once when calls are refused. Add per-user limits with [`rate-limit.ts`](../examples/worker/src/rate-limit.ts), cap message and conversation length before calling the model, and cap tool-call steps per task (for example 20).
+**The control.** Already implemented: [`cost-cap.ts`](../examples/worker/src/cost-cap.ts) reserves budget atomically **before** each paid call and fails closed at the daily cap; `reserveBudgetOrAlert` alerts once when calls are refused. If you have a free plan or trial, give it its own share with `reserveFreeBudgetOrAlert`, so [many fake accounts](33-billing-and-subscriptions.md#one-person-twenty-free-accounts) can't use up the budget of paying customers. Add per-user limits with [`rate-limit.ts`](../examples/worker/src/rate-limit.ts), cap message and conversation length before calling the model, and cap tool-call steps per task (for example 20).
 
 **The tests.** `examples/worker/test/app.test.ts`: *reserves budget atomically and fails closed at the cap*; *does not overspend under concurrent reservations*; *rejects oversized bodies before parsing*; *rate limit windows reset*. `observability.test.ts`: *a refusal at the cost cap raises one alert, then counts the rest*.
 

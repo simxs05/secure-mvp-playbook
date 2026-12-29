@@ -2,7 +2,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accessState, accountsWithDuplicateSubscriptions, GRACE_MS, syncSubscription, type ProviderSubscription, type SubStatus } from "../src/billing";
-import { reconcileSpendOrAlert, reserveBudget } from "../src/cost-cap";
+import { freeLabel, reconcileSpend, reconcileSpendOrAlert, reserveBudget, reserveFreeBudgetOrAlert } from "../src/cost-cap";
 import { callProvider, retryAfterMs, type CallOptions } from "../src/provider-call";
 import { cached, CacheBusy, type CacheStore } from "../src/shared-cache";
 import { appleNotification, MAX_NOTIFICATION_BYTES } from "../src/store-notification";
@@ -236,5 +236,33 @@ describe("cost cap when the estimate was too low", () => {
     expect((await db.prepare("SELECT ROUND(SUM(usd), 2) AS t FROM spend").first<{ t: number }>())?.t).toBe(1.6);
     expect((await db.prepare("SELECT kind FROM alert_state").all()).results).toEqual([{ kind: "cost_cap" }]);
     expect(await reserveBudget(db, 1, 0.01, "ai", day)).toBe(false);
+  });
+});
+
+describe("free tier budget", () => {
+  const day = "2026-03-02";
+  const free = (usd: number) => reserveFreeBudgetOrAlert(env, 10, 1, usd, "chat", day);
+  beforeEach(async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await db.batch([db.prepare("DELETE FROM spend"), db.prepare("DELETE FROM alert_state")]);
+  });
+
+  it("free accounts together stop at the free share, and paying customers keep working", async () => {
+    const results = await Promise.all(Array.from({ length: 20 }, () => free(0.25)));
+    expect(results.filter(Boolean)).toHaveLength(4);
+    expect((await db.prepare("SELECT kind FROM alert_state").all()).results).toEqual([{ kind: "cost_cap" }]);
+    expect(await reserveBudget(db, 10, 5, "chat", day)).toBe(true);
+  });
+
+  it("paid spend doesn't use up the free share, but the total cap still binds free users", async () => {
+    await reserveBudget(db, 10, 9.5, "chat", day);
+    expect(await free(0.5)).toBe(true);
+    expect(await free(0.1)).toBe(false);
+  });
+
+  it("the real cost of a free call counts against the free share", async () => {
+    expect(await free(0.5)).toBe(true);
+    await reconcileSpend(db, 0.5, freeLabel("chat"), day);
+    expect(await free(0.01)).toBe(false);
   });
 });

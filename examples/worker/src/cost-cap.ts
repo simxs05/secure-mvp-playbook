@@ -55,3 +55,26 @@ export async function reconcileSpendOrAlert(env: Env, capUsd: number, deltaUsd: 
   const row = await env.DB.prepare("SELECT COALESCE(SUM(usd), 0) AS total FROM spend WHERE day = ?1").bind(day).first<{ total: number }>();
   if ((row?.total ?? 0) > capUsd) await alert(env, "cost_cap", { label, capUsd, day, reason: "estimate_too_low" });
 }
+
+/** Label for free-tier spend. Use the same label for the reservation and for reconcileSpend. */
+export const freeLabel = (feature: string): string => `free:${feature}`;
+
+/**
+ * Reserve budget for a user on a free plan or trial. All free users TOGETHER share freeCapUsd, inside the
+ * total cap. So someone with 20 free accounts can use up the free share, but never the paying customers'.
+ * Read the plan from your own database, never from the request.
+ */
+export async function reserveFreeBudgetOrAlert(
+  env: Env, capUsd: number, freeCapUsd: number, estimateUsd: number, feature: string, day = new Date().toISOString().slice(0, 10),
+): Promise<boolean> {
+  const label = freeLabel(feature);
+  const res = await env.DB.prepare(
+    `INSERT INTO spend (day, usd, label, at)
+     SELECT ?1, ?2, ?3, ?4
+     WHERE (SELECT COALESCE(SUM(usd), 0) FROM spend WHERE day = ?1) + ?2 <= ?5
+       AND (SELECT COALESCE(SUM(usd), 0) FROM spend WHERE day = ?1 AND substr(label, 1, 5) = 'free:') + ?2 <= ?6`,
+  ).bind(day, estimateUsd, label, Date.now(), capUsd, freeCapUsd).run();
+  if (res.meta.changes === 1) return true;
+  await alert(env, "cost_cap", { label, capUsd, freeCapUsd, day });
+  return false;
+}

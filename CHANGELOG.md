@@ -12,6 +12,7 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 - Launch checklist: performance and scale, reliability and spend, money and consumers, quality and cleanup.
 - Tested modules in the example Worker for code that was only in the chapters: [`jobs.ts`](examples/worker/src/jobs.ts), [`provider-call.ts`](examples/worker/src/provider-call.ts), [`shared-cache.ts`](examples/worker/src/shared-cache.ts), [`billing.ts`](examples/worker/src/billing.ts), [`store-notification.ts`](examples/worker/src/store-notification.ts). Migration `0007`, 34 tests, invariants SEC-042 and SEC-043, 13 mutants. The retention job now deletes finished jobs after 30 days.
 - `reconcileSpendOrAlert()`: alerts when the real cost passes the daily cap.
+- Free tier abuse ([33](docs/33-billing-and-subscriptions.md#one-person-twenty-free-accounts)): `reserveFreeBudgetOrAlert()` gives all free users one shared budget, so many fake accounts can't switch AI off for paying customers. 3 tests, 1 mutant.
 - Short sections on email warm-up ([18](docs/18-domains-dns-and-email.md)), made-up staging data ([31](docs/31-scaling-and-load-testing.md)) and more than one currency ([33](docs/33-billing-and-subscriptions.md)). Accepted risk AR-16 (DNS rebinding).
 
 ### Fixed

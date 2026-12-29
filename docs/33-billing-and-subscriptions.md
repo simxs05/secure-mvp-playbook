@@ -196,6 +196,18 @@ Without [pending updates](https://docs.stripe.com/billing/subscriptions/pending-
 
 Stripe itself warns that no-card trials attract [fake sign-ups](https://docs.stripe.com/billing/subscriptions/trials/free-trials). It now calls `trial_period_days` legacy and recommends trial offers, but trial offers in Checkout are still in private preview, so [the older parameter](https://docs.stripe.com/billing/subscriptions/trials/compare) remains the practical choice with Checkout. Judge a trial by paid customers after the first renewal, not by trial starts.
 
+#### One person, twenty free accounts
+
+Someone who pays twice by mistake needs a refund. Someone who never pays and opens many free accounts costs you real money, because you pay for their AI. A per-user limit doesn't stop them: every new account gets a new limit. In this order:
+
+1. **Give all free users one shared daily budget,** separate from paying customers. `reserveFreeBudgetOrAlert()` in [`cost-cap.ts`](../examples/worker/src/cost-cap.ts) does this ([tests](../examples/worker/test/operations.test.ts)). Without it, abuse of the free tier uses up the total cap and switches AI off for the people who pay.
+2. **Make each account cost effort:** verified email, no disposable domains, a bot check, and a sign-up limit per IP ([chapter 07](07-forms-and-abuse.md)). Keep the IP limit loose, since offices and mobile networks share one.
+3. **Keep expensive features out of the free plan,** or use a cheaper model there. Then a hundred fake accounts are not worth the trouble.
+4. **One trial per card.** Stripe gives each card a [`fingerprint`](https://docs.stripe.com/api/payment_methods/object) that stays the same across customers in your account. Save it with a unique constraint before the trial starts, and refuse the second one. Virtual cards get around it, and Apple Pay or Google Pay can give a different number for the same card. Stripe also sells a [trial abuse control](https://docs.stripe.com/radar/free-trial-abuse).
+5. **Per company, not per person,** in B2B: one trial for each verified work domain, with a way to ask for an exception.
+
+Say in the terms that it is one free account per person. Don't add device fingerprinting for this: in the EU it usually needs consent. When the free budget runs out, tell free users it is back tomorrow and show the paid plan. **Never lock an existing customer automatically** because they look like someone else: ask a person to check.
+
 ### 7. Failed payments
 
 Losing a customer who didn't choose to leave is **involuntary churn**. Set this up before the first renewal:
@@ -313,6 +325,8 @@ Traps:
 
 - [ ] Processor or MoR chosen, with who files VAT written down
 - [ ] Cost per customer measured; the 95th percentile user is not loss-making; hard cost cap on every plan
+- [ ] Free users share their own daily budget, so abuse can't switch AI off for paying customers
+- [ ] One trial per card or company; sign-up needs a verified email and a bot check
 - [ ] One function decides access; every status, refund and dispute has a defined result
 - [ ] Webhooks refetch state; stale fetches can't overwrite newer ones
 - [ ] Nightly reconciliation runs and reports drift

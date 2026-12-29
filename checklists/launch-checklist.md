@@ -38,6 +38,7 @@ Copy into the launch issue and tick every box. A box you can't tick is a launch 
 - [ ] Separate keys and limits for development, preview and production
 - [ ] External uptime check and a heartbeat for each cron job
 - [ ] Spending-limit errors alert and are never retried; AI budget reserves the worst case
+- [ ] Free plan and trials have their own daily AI budget, separate from paying customers ([33](../docs/33-billing-and-subscriptions.md#one-person-twenty-free-accounts))
 - [ ] Kill switches for AI, email, SMS and sign-ups, each tried once
 
 ## Money and consumers
