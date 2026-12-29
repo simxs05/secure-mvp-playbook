@@ -267,7 +267,8 @@
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "reserves budget atomically and fails closed at the cap" },
         { "suite": "worker", "file": "examples/worker/test/app.test.ts", "test": "does not overspend under concurrent reservations" },
         { "suite": "worker", "file": "examples/worker/test/observability.test.ts", "test": "a refusal at the cost cap raises one alert, then counts the rest" },
-        { "suite": "worker", "file": "examples/worker/test/operations.test.ts", "test": "records the real cost past the cap, alerts, and refuses the next call" }
+        { "suite": "worker", "file": "examples/worker/test/operations.test.ts", "test": "records the real cost past the cap, alerts, and refuses the next call" },
+        { "suite": "worker", "file": "examples/worker/test/operations.test.ts", "test": "free accounts together stop at the free share, and paying customers keep working" }
       ]
     },
     {

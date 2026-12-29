@@ -52,7 +52,7 @@ Every response carries security headers, HTML pages report CSP violations and ho
 
 ```bash
 npm install
-npm test            # 209 tests: unit + integration in the Workers runtime with D1
+npm test            # 212 tests: unit + integration in the Workers runtime with D1
 npm run typecheck
 cp .dev.vars.example .dev.vars   # local-only MODE=mock, ALLOW_MOCK=true, APP_ORIGIN=http://localhost:8787
 npx wrangler d1 migrations apply secure-mvp-example --local

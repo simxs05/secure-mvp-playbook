@@ -750,6 +750,13 @@
       "search": "const hit = e && e.tenant === tenant ? e : null;",
       "replace": "const hit = e ? e : null;",
       "why": "An entry stored for another tenant would be served."
+    },
+    {
+      "id": "free-budget-unbounded",
+      "file": "src/cost-cap.ts",
+      "search": "substr(label, 1, 5) = 'free:') + ?2 <= ?6",
+      "replace": "substr(label, 1, 5) = 'free:') + ?2 <= ?6 + 1000000",
+      "why": "Many free accounts could spend the whole budget and block paying customers."
     }
   ]
 }
