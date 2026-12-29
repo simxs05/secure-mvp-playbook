@@ -124,6 +124,26 @@
     },
     {
       "example": "worker",
+      "store": "Cloudflare D1, table jobs",
+      "source": "examples/worker/migrations/0007_operations.sql",
+      "fields": ["created_by", "input", "result", "created_at"],
+      "purpose": "Background jobs: who started each one, its input and its result. Input and result can contain whatever the feature handles.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)): providing the service.",
+      "retention": "The daily retention job (examples/worker/src/retention.ts) deletes finished and failed jobs after 30 days.",
+      "notes": "Put IDs in the input where you can, not copies of personal data."
+    },
+    {
+      "example": "worker",
+      "store": "Cloudflare D1, tables billing_customers, subscriptions and access_holds",
+      "source": "examples/worker/migrations/0007_operations.sql",
+      "fields": ["provider_customer_id", "account_id", "status", "past_due_since", "reason"],
+      "purpose": "Which account pays, the state of its subscription, and any refund, dispute or fraud case that blocks access.",
+      "lawfulBasis": "Contract (Art. 6(1)(b)); legitimate interests (Art. 6(1)(f)) for fraud and dispute holds.",
+      "retention": "Not enforced by the example. Tax law often requires keeping billing records for years: set the period for your country.",
+      "notes": "No card numbers: those stay with the payment provider."
+    },
+    {
+      "example": "worker",
       "store": "Cloudflare Workers logs",
       "source": "examples/worker/src/observability.ts",
       "fields": ["event", "redacted fields", "keyed IP hash (honeypot hits)"],

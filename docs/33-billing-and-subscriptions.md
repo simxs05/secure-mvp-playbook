@@ -120,7 +120,9 @@ create function access_state(acct uuid) returns text language sql stable as $$
 $$;
 ```
 
-On Supabase, turn on row level security with no write policy for clients ([chapter 15](15-supabase.md)). On D1, use text or integer timestamps and put the `case` in a query, since SQLite has no stored functions. Check features ("can export"), never plan names, in application code.
+**Two live subscriptions still give `full`.** The customer is paying twice, usually after a double click. Locking them out would punish them for our bug. So access stays on, and the nightly check below alerts you to refund one.
+
+On Supabase, turn on row level security with no write policy for clients ([chapter 15](15-supabase.md)). On D1, SQLite has no stored functions, so the `case` goes in a query: [`billing.ts`](../examples/worker/src/billing.ts) is that version, with [tests](../examples/worker/test/operations.test.ts) for every status, holds, grace and stale fetches. Check features ("can export"), never plan names, in application code.
 
 ### 4. Webhooks: treat them as a doorbell
 
@@ -166,7 +168,7 @@ Older tutorials break here. Since API version `2025-03-31.basil`, the billing pe
 
 1. List all Stripe subscriptions with `status: "all"` and run the same sync on each.
 2. Report every difference it fixed. Zero is normal; repeated drift is a bug in your webhook path.
-3. Alert on a paying Stripe customer with no account, two live subscriptions for one account, an unknown price, or an unprocessed event older than an hour.
+3. **Alert a person** about a paying Stripe customer with no account, two live subscriptions for one account (`accountsWithDuplicateSubscriptions()`), an unknown price, or an unprocessed event older than an hour.
 4. After an outage, list missed events; the API goes back [30 days](https://docs.stripe.com/api/events/list).
 
 Don't cut access just because `period_end` has passed: refetch first. When a full pass gets too slow, sync recently changed subscriptions hourly and everything weekly.
@@ -249,8 +251,9 @@ Send each non-zero export with its `id` as the meter event `identifier`. Limits 
 
 Compare your totals with Stripe's before invoices finalize. Enforce limits from your own counter, since the meter is asynchronous. Prepaid credits are a ledger of grants, reservations and settlements with an atomic balance check ([pattern](feature-threats/payments.md)). Stripe's billing credits apply only to [metered prices](https://docs.stripe.com/billing/subscriptions/usage-based/billing-credits).
 
-### 10. Invoices and tax pointers
+### 10. Invoices, currencies and tax pointers
 
+- **More than one currency:** wait until customers ask or a market is clearly lost without it. Then set a price for each currency yourself, instead of converting on the fly. A Stripe customer's default currency [is fixed after the first invoice](https://docs.stripe.com/billing/customer#currency), so ask before that. Store the amount in the smallest unit together with its currency, and never add up two currencies in a report without a dated rate.
 - Collect country, business name and VAT number at checkout. EU VAT, reverse charge and the €10,000 threshold: [tax basics](legal/international-clients-tax-basics.md).
 - Greek sellers have myDATA duties: [Greece](legal/greece.md). A Stripe PDF alone doesn't prove you met them. With an MoR, ask your accountant how to book its payouts.
 - Correct a finalized invoice with a credit note. Decide whether prices include VAT, and show it.
@@ -320,7 +323,7 @@ Traps:
 - [ ] Test-clock matrix passed in a sandbox
 - [ ] Metric definitions written; gross and net retention shown together
 
-The SQL and TypeScript here are illustrative and not covered by this repo's tests. Adapt them and write your own.
+The D1 version in [`billing.ts`](../examples/worker/src/billing.ts) is tested in this repo. The Postgres SQL and the Stripe TypeScript on this page are illustrative: they are not run by our tests, so write your own.
 
 ## Sources
 

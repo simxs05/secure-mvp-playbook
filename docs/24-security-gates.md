@@ -25,7 +25,7 @@ node scripts/mutate-security.mjs                  # mutation run (needs npm ci i
 
 **What goes wrong.** A rule written only in a document ("every table has RLS") is checked once, by whoever wrote it. Six months later a migration adds a table, nobody re-reads the document, and the rule is false. Or the test that proved it gets renamed, deleted or skipped, and nobody notices that the rule now has no proof.
 
-**The fix.** [`security/invariants.json`](../security/invariants.json) lists 31 invariants. Each one has an `id`, a `title`, a `rationale`, a `severity`, the [ASVS 5.0](asvs-mapping.md) requirements it supports, and its `evidence`: the suite, file and exact test title of every test that fails if the rule breaks. For example, `SEC-001` (every table has RLS enabled and forced) points at two pgTAP assertions in `examples/supabase/supabase/tests/security.test.sql`.
+**The fix.** [`security/invariants.json`](../security/invariants.json) lists 43 invariants. Each one has an `id`, a `title`, a `rationale`, a `severity`, the [ASVS 5.0](asvs-mapping.md) requirements it supports, and its `evidence`: the suite, file and exact test title of every test that fails if the rule breaks. For example, `SEC-001` (every table has RLS enabled and forced) points at two pgTAP assertions in `examples/supabase/supabase/tests/security.test.sql`.
 
 `check-invariants.mjs` fails the build when:
 - an evidence file does not exist, or sits outside its suite's folder;

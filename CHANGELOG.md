@@ -10,9 +10,17 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 - Eight chapters on running a product, not only securing it. Each scaling or tooling step names the signal that justifies it: [30 performance and caching](docs/30-performance-and-caching.md), [31 scaling and load testing](docs/31-scaling-and-load-testing.md), [32 reliability and spending limits](docs/32-reliability-and-spending-limits.md), [33 billing and subscriptions](docs/33-billing-and-subscriptions.md), [34 consumer law and honest UX](docs/34-consumer-law-and-honest-ux.md), [35 from idea to paying users](docs/35-from-idea-to-paying-users.md), [36 accessibility and search](docs/36-accessibility-and-search.md), [37 mobile apps and stores](docs/37-mobile-apps-and-stores.md). Their snippets are illustrative and not covered by the test suites.
 - Launch checklist: performance and scale, reliability and spend, money and consumers, quality and cleanup.
+- Tested modules in the example Worker for code that was only in the chapters: [`jobs.ts`](examples/worker/src/jobs.ts), [`provider-call.ts`](examples/worker/src/provider-call.ts), [`shared-cache.ts`](examples/worker/src/shared-cache.ts), [`billing.ts`](examples/worker/src/billing.ts), [`store-notification.ts`](examples/worker/src/store-notification.ts). Migration `0007`, 34 tests, invariants SEC-042 and SEC-043, 13 mutants. The retention job now deletes finished jobs after 30 days.
+- `reconcileSpendOrAlert()`: alerts when the real cost passes the daily cap.
+- Short sections on email warm-up ([18](docs/18-domains-dns-and-email.md)), made-up staging data ([31](docs/31-scaling-and-load-testing.md)) and more than one currency ([33](docs/33-billing-and-subscriptions.md)). Accepted risk AR-16 (DNS rebinding).
 
 ### Fixed
 
+- [Chapter 31](docs/31-scaling-and-load-testing.md): the job example had a 10-minute lease while a consumer may run for 15, and a worker that lost its lease could overwrite the new owner's result. If you copied it, switch to `jobs.ts`.
+- [Chapter 32](docs/32-reliability-and-spending-limits.md): the retry wrapper ignored `Retry-After` dates and retried spending-limit errors, against the chapter's own advice.
+- [Chapter 30](docs/30-performance-and-caching.md): the cache lock let every waiting request run the slow query after one second.
+- [Chapter 37](docs/37-mobile-apps-and-stores.md): the App Store endpoint read a body of any size before checking the signature.
+- README: says which code is tested and which is illustrative.
 - [Payments threats](docs/feature-threats/payments.md): webhook ordering no longer relies on the event's `created` time, which Stripe advises against. The example fetches the current subscription instead. If you copied the old snippet, update it.
 - [Chapter 14](docs/14-launch.md) and [chapter 16](docs/16-vercel.md): Vercel's rules on load tests and penetration testing, branch-domain previews without `noindex`, Spend Management, and `dynamic` with Cache Components.
 - [Chapter 17](docs/17-privacy-policy-and-terms.md): cookieless analytics is not automatically consent-free in the EU. Google Fonts and US texting rules updated.

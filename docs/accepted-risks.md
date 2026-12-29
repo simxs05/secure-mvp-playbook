@@ -33,6 +33,7 @@ Each entry says what the gap is, why it is accepted, what covers it instead, and
 | --- | --- | --- | --- | --- |
 | AR-14 | The Supabase database rate limit counts requests with no user id in one shared `none` bucket per scope. | The documents limit only applies to signed-in users, who always have an id. | Per-IP limits in the API layer ([chapter 07](07-forms-and-abuse.md)). | A separate key for anonymous callers, if you ever rate-limit them in the database. |
 | AR-15 | The pgTAP suite runs in CI against Supabase's Postgres image; locally it needs Docker and the Supabase CLI. | Running it any other way would test a different database. | The `supabase` and `pgtap` CI jobs, and the evidence report marks database invariants unknown if the TAP output is missing. | Nothing planned. |
+| AR-16 | DNS rebinding: `fetchForTool` checks the address a name resolves to, then the runtime's `fetch()` resolves it again. A hostile DNS server can answer differently the second time. | `fetch()` on Workers has no option to pin the address that was checked, and speaking HTTPS over raw sockets by hand would add more risk than it removes. | A non-empty `allowedHosts` list, required by default, so only names you trust are fetched ([chapter 09](09-ai-features.md)). Never ship `allowAnyHostInDevelopment`: it removes that protection. | A runtime option to pin the checked address, or an egress proxy that does it. |
 
 ---
 

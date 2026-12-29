@@ -159,6 +159,30 @@ Laid out under the headings of GDPR Art. 30(1). The Art. 30(5) exemption for org
 - **Security measures (g):** Every row carries tenant_id, and retrieval filters by the session's tenant in the SQL itself.
 - **Source in code:** examples/worker/migrations/0005_ai.sql
 
+### Cloudflare D1, table jobs (example: worker)
+
+- **Purpose (b):** Background jobs: who started each one, its input and its result. Input and result can contain whatever the feature handles.
+- **Lawful basis (Art. 6):** Contract (Art. 6(1)(b)): providing the service.
+- **Categories of data subjects (c):** **TODO:** who this data is about (customers, subscribers, admins...)
+- **Categories of personal data (c):** created_by, input, result, created_at
+- **Recipients (d):** **TODO:** who receives this data; see the processor list below
+- **Transfers to third countries (e):** **TODO:** where the store is hosted, and the transfer mechanism if outside the EEA
+- **Retention (f):** The daily retention job (examples/worker/src/retention.ts) deletes finished and failed jobs after 30 days.
+- **Security measures (g):** Put IDs in the input where you can, not copies of personal data.
+- **Source in code:** examples/worker/migrations/0007_operations.sql
+
+### Cloudflare D1, tables billing_customers, subscriptions and access_holds (example: worker)
+
+- **Purpose (b):** Which account pays, the state of its subscription, and any refund, dispute or fraud case that blocks access.
+- **Lawful basis (Art. 6):** Contract (Art. 6(1)(b)); legitimate interests (Art. 6(1)(f)) for fraud and dispute holds.
+- **Categories of data subjects (c):** **TODO:** who this data is about (customers, subscribers, admins...)
+- **Categories of personal data (c):** provider_customer_id, account_id, status, past_due_since, reason
+- **Recipients (d):** **TODO:** who receives this data; see the processor list below
+- **Transfers to third countries (e):** **TODO:** where the store is hosted, and the transfer mechanism if outside the EEA
+- **Retention (f):** Not enforced by the example. Tax law often requires keeping billing records for years: set the period for your country.
+- **Security measures (g):** No card numbers: those stay with the payment provider.
+- **Source in code:** examples/worker/migrations/0007_operations.sql
+
 ### Cloudflare Workers logs (example: worker)
 
 - **Purpose (b):** Operations and security monitoring.
