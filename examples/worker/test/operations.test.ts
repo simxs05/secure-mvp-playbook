@@ -92,9 +92,13 @@ describe("shared cache", () => {
   });
 
   it("two tenants never share an entry, even with crafted names", async () => {
-    const { store } = memory();
+    const { store, data } = memory();
     expect(await cached(store, "a:b", "c", o, async () => "one")).toBe("one");
     expect(await cached(store, "a", "b:c", o, async () => "two")).toBe("two");
+    expect(data.size).toBe(2); // first layer: separate keys
+    // Second layer: an entry that names another tenant is never served, even under this tenant's key.
+    data.set("v1:t1:s", { tenant: "t2", value: "other tenant's data", freshUntil: Date.now() + 60_000 });
+    expect(await cached(store, "t1", "s", o, async () => "mine")).toBe("mine");
     await expect(cached(store, "", "c", o, async () => "x")).rejects.toThrow("tenant");
   });
 

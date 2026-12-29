@@ -743,6 +743,13 @@
       "search": "  await reconcileSpend(env.DB, deltaUsd, label, day);\n",
       "replace": "  if (deltaUsd <= 0) await reconcileSpend(env.DB, deltaUsd, label, day);\n",
       "why": "Spend above the estimate would be invisible and more calls would pass."
+    },
+    {
+      "id": "cache-foreign-entry",
+      "file": "src/shared-cache.ts",
+      "search": "const hit = e && e.tenant === tenant ? e : null;",
+      "replace": "const hit = e ? e : null;",
+      "why": "An entry stored for another tenant would be served."
     }
   ]
 }

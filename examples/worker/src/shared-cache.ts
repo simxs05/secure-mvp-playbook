@@ -56,6 +56,7 @@ export async function cached<T>(store: CacheStore, tenant: string, name: string,
   }
   try {
     const value = await load();
+    // security-guard: allow insecure-random -- only spreads expiry times; the lock token uses crypto.randomUUID()
     const ttl = o.ttlMs * (0.9 + Math.random() * 0.2); // spread expiry, so keys don't all expire together
     await store.set(key, { tenant, value, freshUntil: Date.now() + ttl } satisfies Entry, Math.ceil(ttl + o.staleMs))
       .catch((e) => console.error("cache write failed", e instanceof Error ? e.name : "error"));
