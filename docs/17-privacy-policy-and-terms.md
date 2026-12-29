@@ -24,7 +24,7 @@ GDPR Art. 6(1) gives six bases. Pick **one per purpose**, not a list of all six,
 | Running the account / service the user signed up for | Contract, Art. 6(1)(b) | Only what's necessary for the service |
 | Newsletter, marketing email | Consent, Art. 6(1)(a) | Freely given, specific, withdrawable as easily as given (Art. 7(3)); keep proof (Art. 7(1)) |
 | Security, abuse prevention, bot checks | Legitimate interest, Art. 6(1)(f) | Must tell people they can **object** (Art. 21(4)) |
-| Cookieless, aggregate analytics | Legitimate interest | Tracking cookies/pixels need consent instead (see Step 4) |
+| Cookieless, aggregate analytics | Legitimate interest | Tracking cookies/pixels need consent instead (see Step 4). Cookieless is not automatically consent-free: ePrivacy Art. 5(3) can still apply, and exemptions differ by country ([chapter 35](35-from-idea-to-paying-users.md#analytics-tools-and-eu-consent)) |
 | Invoices, tax records | Legal obligation, Art. 6(1)(c) | Keep for the statutory period |
 | Keeping a suppression list after unsubscribe | Legal obligation / legitimate interest | So you can prove consent history and never mail them again |
 
@@ -61,7 +61,7 @@ So:
 - **No banner is needed if everything is strictly necessary.** Then don't add one for show. Describe each item anyway, with its lifetime.
 - **If you do need consent:** nothing non-essential loads before consent; **"Reject all" is as easy as "Accept all"** on the first layer (CNIL; the EDPB cookie-banner taskforce report of January 2023); no pre-ticked boxes; no colour tricks; no "legitimate interest" toggles for cookies; and withdrawing is as easy as accepting.
 - **No cookie walls** and no bundling consent with the terms: consent that's a condition of access is not freely given (EDPB Guidelines 05/2020 on consent). Scrolling is not consent.
-- Self-host fonts and scripts where you can. A Munich court (LG München I, 3 O 17493/20, 20 Jan 2022) awarded damages for loading Google Fonts from Google's servers without consent. It's one regional ruling, but it triggered thousands of warning letters.
+- Self-host fonts and scripts where you can. A Munich court (LG München I, 3 O 17493/20, 20 Jan 2022) awarded damages for loading Google Fonts from Google's servers without consent. It's one regional ruling, but it triggered thousands of warning letters. The mass claims are now before the EU Court ([chapter 34](34-consumer-law-and-honest-ux.md#popular-claims-checked)).
 
 Keep a cookie table in the policy: **name or description, purpose, first/third party, lifetime, strictly necessary or consent.** Re-run the audit before every release; if the table changes, the policy changes.
 

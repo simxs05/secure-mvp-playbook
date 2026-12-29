@@ -6,6 +6,17 @@ Nothing was tagged before `v1.0.0`, so the history below is reconstructed from `
 
 ## [Unreleased]
 
+### Added
+
+- Eight chapters on running a product, not only securing it. Each scaling or tooling step names the signal that justifies it: [30 performance and caching](docs/30-performance-and-caching.md), [31 scaling and load testing](docs/31-scaling-and-load-testing.md), [32 reliability and spending limits](docs/32-reliability-and-spending-limits.md), [33 billing and subscriptions](docs/33-billing-and-subscriptions.md), [34 consumer law and honest UX](docs/34-consumer-law-and-honest-ux.md), [35 from idea to paying users](docs/35-from-idea-to-paying-users.md), [36 accessibility and search](docs/36-accessibility-and-search.md), [37 mobile apps and stores](docs/37-mobile-apps-and-stores.md). Their snippets are illustrative and not covered by the test suites.
+- Launch checklist: performance and scale, reliability and spend, money and consumers, quality and cleanup.
+
+### Fixed
+
+- [Payments threats](docs/feature-threats/payments.md): webhook ordering no longer relies on the event's `created` time, which Stripe advises against. The example fetches the current subscription instead. If you copied the old snippet, update it.
+- [Chapter 14](docs/14-launch.md) and [chapter 16](docs/16-vercel.md): Vercel's rules on load tests and penetration testing, branch-domain previews without `noindex`, Spend Management, and `dynamic` with Cache Components.
+- [Chapter 17](docs/17-privacy-policy-and-terms.md): cookieless analytics is not automatically consent-free in the EU. Google Fonts and US texting rules updated.
+
 ## [2.0.0] - 2026-12-25
 
 **Major release.** Some gates and examples are stricter than in v1.0.0, so code copied from it can fail or need changes: see the entries marked "Breaking for copied code". If you copied anything from v1.0.0, read **Security** and **Fixed** first.

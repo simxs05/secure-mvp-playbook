@@ -24,7 +24,7 @@ With a hosted checkout (Stripe Checkout, Paddle, Lemon Squeezy and similar), car
 | Event for one customer applied to another | Map the provider customer ID to your user on your side (stored at checkout creation); ignore user IDs in event metadata that don't match | Write this test: a signed event whose `customer` belongs to user A but whose metadata names user B changes only A, or nothing |
 | Double spend of credits or balance under concurrency | Atomic conditional update (`UPDATE ... SET balance = balance - ?1 WHERE id = ?2 AND balance >= ?1`) | Existing (same pattern, AI budget): `examples/worker/test/app.test.ts`: *does not overspend under concurrent reservations* |
 | Access kept after cancel, refund or dispute | Handle the end events (`customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created` for Stripe) and derive access from current subscription status | Write this test: after a signed `customer.subscription.deleted`, the entitlement check for that user returns false |
-| Out-of-order events (an old "active" after a newer "canceled") | Store the provider object's latest state by fetching it, or compare the event's `created` time before applying | Write this test: apply `canceled` (t=2) then `active` (t=1); the final state is canceled |
+| Out-of-order events (an old "active" after a newer "canceled") | Treat the event as a signal and fetch the current object from the provider; write only if this fetch started later than the stored one. Don't order by the event's `created`: it has one-second precision and Stripe [says not to](https://docs.stripe.com/webhooks#event-ordering) | Write this test: deliver `canceled`, then a late `active` event, while the provider API returns canceled; the final state is canceled |
 | Card testing | Bot check and rate limits on creating checkout sessions; provider fraud rules on | Existing: `examples/worker/test/app.test.ts`: *requires the bot check*; *rate limits per IP* (on signup; apply the same to checkout) |
 | Refunds by an insider | Refunds need a role, have a daily limit and are written to the audit log | Write this test: a support user above the daily refund limit gets 403, and each refund adds one audit row |
 
@@ -40,12 +40,15 @@ const seen = await env.DB.prepare("SELECT 1 FROM webhook_events WHERE id = ?1").
 if (seen) return json({ ok: true, duplicate: true });
 const stmts = [env.DB.prepare("INSERT INTO webhook_events (id, received_at) VALUES (?1, ?2)").bind(event.id, Date.now())];
 if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
-  const sub = event.data.object;
-  stmts.push(env.DB.prepare("UPDATE accounts SET plan_status = ?2, plan_updated_at = ?3 WHERE stripe_customer = ?1 AND plan_updated_at <= ?3")
-    .bind(sub.customer, sub.status, event.created));
+  const fetchedAt = Date.now(); // before the fetch, so a slower, older fetch can't overwrite a newer one
+  const sub = await stripe.subscriptions.retrieve(event.data.object.id); // current state, not the event's copy
+  stmts.push(env.DB.prepare("UPDATE accounts SET plan_status = ?2, plan_updated_at = ?3 WHERE stripe_customer = ?1 AND plan_updated_at < ?3")
+    .bind(sub.customer, sub.status, fetchedAt));
 }
 await env.DB.batch(stmts);
 ```
+
+`plan_updated_at` holds milliseconds here. If you copied an earlier version that stored `event.created` (seconds), new writes still win because milliseconds are larger. The full state machine, reconciliation and dunning are in [chapter 33](../33-billing-and-subscriptions.md).
 
 ### Supabase + Next.js
 

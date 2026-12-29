@@ -2,7 +2,7 @@
 
 # Secure MVP Playbook
 
-**How to ship a small web product that is secure and private by default, mostly on free tiers.**
+**How to ship a SaaS or app that is secure and private by default, then keep it fast, reliable, legal and growing.**
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
@@ -29,11 +29,13 @@ It covers the two stacks most small teams actually use:
 
 > ⚠️ **Use at your own risk.** Everything here is provided as is, without warranty, and is not legal, tax or professional security advice. You are responsible for the security and compliance of anything you build with it. Read the [Disclaimer](DISCLAIMER.md) before using it.
 
+Chapters 01 to 29 cover security, privacy and contracts. Chapters 30 to 37 cover the rest of running a product: speed, scaling, reliability, billing, consumer law, finding customers, accessibility and mobile. Each scaling step comes with the signal that tells you to take it.
+
 ## What's inside
 
 | | |
 |---|---|
-| 📖 **[29 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[37 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
 | 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 175 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block that fails closed and checks resolved addresses) |
@@ -131,6 +133,14 @@ flowchart LR
 | 27 | [Supply chain: lockfiles, pinned actions, install scripts, SBOMs and attestations](docs/27-supply-chain.md) |
 | 28 | [Team secrets and access: sharing, 2FA for shared accounts, offboarding within the hour, client handover, break-glass, AI agents](docs/28-team-secrets-and-access.md) |
 | 29 | [Legal contracts for builders: MSA, SOW, DPA, SaaS terms, payments and chargebacks, tax basics for international clients, health data](docs/29-legal-contracts-for-builders.md) |
+| 30 | [Performance: indexes, N+1, pagination, connection pools, D1 limits, caching from CDN to Redis, Core Web Vitals](docs/30-performance-and-caching.md) |
+| 31 | [Scaling: what 1,000 users means, queues, load tests with k6, replicas, containers, load balancers, Kubernetes, launch day](docs/31-scaling-and-load-testing.md) |
+| 32 | [Reliability and spending limits: SLOs, timeouts and retries, status pages, zero-downtime migrations, kill switches, which providers really stop a bill](docs/32-reliability-and-spending-limits.md) |
+| 33 | [Billing and subscriptions: Stripe or merchant of record, AI margins, entitlements, webhooks, trials, failed payments, metrics](docs/33-billing-and-subscriptions.md) |
+| 34 | [What gets apps sued: cancellation, renewals, reviews, dark patterns, chatbots, biometrics, and popular claims checked](docs/34-consumer-law-and-honest-ux.md) |
+| 35 | [From idea to paying users: demand tests, first 10 and 100 customers, activation, retention SQL, when to stop, a 12-week plan](docs/35-from-idea-to-paying-users.md) |
+| 36 | [Accessibility, search and being found: WCAG 2.2 AA, technical SEO, AI crawlers, pre-launch cleanup commands](docs/36-accessibility-and-search.md) |
+| 37 | [Mobile apps and the app stores: accounts, review rules, privacy labels, in-app purchase, app security, releases](docs/37-mobile-apps-and-stores.md) |
 | ⊕ | [Threat model](docs/threat-model.md) |
 | ⊕ | [Threat models by app type: AI SaaS, marketplace, B2B CRM, consumer social](docs/threat-models/README.md) |
 | ⊕ | [Feature threats: team invites, password reset, file uploads, payments, API keys, admin panel, AI chat, data export and deletion](docs/feature-threats/README.md) |
@@ -148,6 +158,8 @@ flowchart LR
 
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
+- **Growing?** Use the [scaling ladder](docs/31-scaling-and-load-testing.md#7-the-ladder) to see what to add next, and [chapter 32](docs/32-reliability-and-spending-limits.md) to cap the bill first.
+- **No customers yet?** Start with [chapter 35](docs/35-from-idea-to-paying-users.md) before you write more code.
 - **Writing code?** Run the [example Worker](examples/worker) locally in mock mode (`npm test`, `npx wrangler dev`) and copy what you need. Each module is small, typed and tested.
 - **Using an AI coding agent?** See [Using this with AI agents](#using-this-with-ai-agents) below.
 
