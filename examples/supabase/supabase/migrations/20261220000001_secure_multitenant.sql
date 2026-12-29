@@ -131,6 +131,9 @@ create trigger documents_audit after insert on public.documents
 -- ---------- Function privileges ----------
 -- Postgres grants EXECUTE to PUBLIC by default: take it away, then grant only what is needed.
 revoke execute on all functions in schema app from public, anon, authenticated;
+-- NEVER deploy this file without 20261222000001_rate_limit_hardening.sql. Until that one runs, a signed-in user
+-- with a direct SQL path could call app.hit_rate_limit with their own limits. (The Data API does not reach it
+-- unless you expose the app schema, which you should not.) `supabase db push` applies both.
 grant execute on function app.uid(), app.is_member(uuid), app.hit_rate_limit(text, int, int) to authenticated;
 alter default privileges in schema app revoke execute on functions from public;
 alter default privileges in schema public revoke execute on functions from public;

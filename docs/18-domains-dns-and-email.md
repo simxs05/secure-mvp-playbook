@@ -26,6 +26,12 @@ Your domain is the root of trust for everything else: whoever controls DNS can i
 ### Bulk-sender rules (Gmail and Yahoo, 2024)
 For anyone sending more than about 5,000 messages a day to Gmail (and good practice for everyone): SPF **and** DKIM **and** DMARC, a `From:` domain aligned with them, **one-click unsubscribe** with the `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058) honoured within two days, and a spam-complaint rate kept under 0.3% (aim for under 0.1%).
 
+### Before you send a lot
+- **Warm up.** A new domain has no reputation. Google says to [increase volume slowly](https://support.google.com/a/answer/81126), starting with the people who open your mail most. Never send your whole list on day one.
+- **Watch two numbers daily while you grow:** bounces and spam complaints. Stop the send when either jumps, then find out why. [Google Postmaster Tools](https://support.google.com/a/answer/14668346) shows Gmail's view.
+- **Never email an address that hard-bounced or complained.** The example Worker keeps such addresses suppressed ([chapter 08](08-webhooks.md)).
+- **Send in batches from a queue** at your provider's rate limit ([chapter 31](31-scaling-and-load-testing.md#3-background-jobs)), with login emails in their own faster queue.
+
 ### Publish a security contact
 Serve [`/.well-known/security.txt`](../templates/security.txt) (RFC 9116) with a `Contact:` and an `Expires:` date, so a researcher who finds a hole knows where to send it.
 
@@ -38,6 +44,7 @@ Serve [`/.well-known/security.txt`](../templates/security.txt) (RFC 9116) with a
 - [ ] Non-sending domains locked down (`-all`, `p=reject`)
 - [ ] Separate sending subdomains for marketing and transactional mail
 - [ ] One-click unsubscribe headers; complaint rate monitored
+- [ ] New domain warmed up slowly; bounced and complaining addresses never mailed again
 - [ ] `security.txt` published with a valid `Expires`
 
 ## Sources

@@ -29,19 +29,20 @@ Copy into the launch issue and tick every box. A box you can't tick is a launch 
 ## Performance and scale
 - [ ] Main lists indexed and explained as the real role; every list has a maximum ([30](../docs/30-performance-and-caching.md))
 - [ ] Private responses send `private, no-store`; two-user and signed-out cache test passes
-- [ ] Slow work runs in a queue, is idempotent, and alerts when a job fails for good ([31](../docs/31-scaling-and-load-testing.md))
-- [ ] Load test on staging at your expected peak, paid APIs mocked, provider rules followed
+- [ ] Slow work runs in a queue, is idempotent, can't be finished by a worker that lost its lease, and alerts when a job fails for good ([31](../docs/31-scaling-and-load-testing.md))
+- [ ] Load test on staging at your expected peak, paid APIs mocked, provider rules followed (Vercel Hobby or Pro: test `next start` in a container elsewhere)
 - [ ] Own SMTP set and auth email limits raised
 
 ## Reliability and spend
 - [ ] A hard stop set at every provider that has one, alerts at the rest ([32](../docs/32-reliability-and-spending-limits.md))
 - [ ] Separate keys and limits for development, preview and production
 - [ ] External uptime check and a heartbeat for each cron job
+- [ ] Spending-limit errors alert and are never retried; AI budget reserves the worst case
 - [ ] Kill switches for AI, email, SMS and sign-ups, each tried once
 
 ## Money and consumers
 - [ ] One function decides access for every subscription status, refund and dispute ([33](../docs/33-billing-and-subscriptions.md))
-- [ ] Failed payments: retries, emails, grace period and final state set; nightly reconciliation runs
+- [ ] Failed payments: retries, emails, grace period and final state set; nightly reconciliation runs and alerts on duplicate subscriptions
 - [ ] Price, period, first charge and renewal beside the pay button; consent stored ([34](../docs/34-consumer-law-and-honest-ux.md))
 - [ ] Online sign-ups can cancel online, tested end to end; EU withdrawal function live
 - [ ] No invented testimonials, counts, logos or timers

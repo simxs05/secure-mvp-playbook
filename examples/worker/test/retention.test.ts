@@ -1,4 +1,5 @@
 import { createScheduledController, env } from "cloudflare:test";
+import { JOB_RETENTION_MS } from "../src/jobs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { verifyAuditChain } from "../src/audit-log";
 import worker from "../src/index";
@@ -10,7 +11,7 @@ const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 beforeEach(async () => {
-  for (const t of ["sessions", "magic_links", "subscribers", "invites", "rate_limits", "audit_log", "audit_checkpoint", "csp_reports", "webhook_events", "used_approvals"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["sessions", "magic_links", "subscribers", "invites", "rate_limits", "audit_log", "audit_checkpoint", "csp_reports", "webhook_events", "used_approvals", "jobs"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 const run = (sql: string, ...args: unknown[]) => env.DB.prepare(sql).bind(...args).run();
@@ -61,13 +62,18 @@ async function seed() {
   await csp(NOW - CSP_REPORT_MAX_AGE_MS - 1); // old
   await run("INSERT INTO webhook_events (id, received_at) VALUES ('evt_recent', ?1), ('evt_old', ?2)", NOW - DAY, NOW - WEBHOOK_EVENT_MAX_AGE_MS - 1);
   await run("INSERT INTO used_approvals (jti, expires_at) VALUES ('live', ?1), ('expired', ?2)", NOW + 60_000, NOW - 1);
+  await run(
+    `INSERT INTO jobs (id, tenant_id, created_by, kind, input, idempotency_key, status, created_at, updated_at) VALUES
+      ('old-done', 't', 'u', 'k', '{}', '1', 'done', 0, ?1), ('new-done', 't', 'u', 'k', '{}', '2', 'done', 0, ?2), ('old-queued', 't', 'u', 'k', '{}', '3', 'queued', 0, ?1)`,
+    NOW - JOB_RETENTION_MS - 1, NOW - JOB_RETENTION_MS + 1000,
+  );
 }
 
 describe("retention job", () => {
   it("deletes only rows whose purpose has ended, and keeps the rest", async () => {
     await seed();
     const { deleted } = await runRetention(env, NOW);
-    expect(deleted).toEqual({ sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1 });
+    expect(deleted).toEqual({ sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1, jobs: 1 });
     expect(await col("SELECT id_hash FROM sessions")).toEqual(["fresh"]);
     expect(await col("SELECT token_hash FROM magic_links")).toEqual(["live"]);
     expect((await col("SELECT email FROM subscribers ORDER BY email")).sort()).toEqual([
@@ -79,17 +85,18 @@ describe("retention job", () => {
     expect(await col("SELECT COUNT(*) FROM csp_reports")).toEqual([1]);
     expect(await col("SELECT id FROM webhook_events")).toEqual(["evt_recent"]);
     expect(await col("SELECT jti FROM used_approvals")).toEqual(["live"]);
+    expect(await col("SELECT id FROM jobs ORDER BY id")).toEqual(["new-done", "old-queued"]);
   });
 
   it("writes one hash-chained audit entry per run with the counts, and nothing personal", async () => {
     await seed();
     await runRetention(env, NOW);
     const second = await runRetention(env, NOW); // nothing left to delete: still recorded
-    expect(second.deleted).toEqual({ sessions: 0, magic_links: 0, subscribers: 0, invites: 0, rate_limits: 0, csp_reports: 0, webhook_events: 0, used_approvals: 0 });
+    expect(second.deleted).toEqual({ sessions: 0, magic_links: 0, subscribers: 0, invites: 0, rate_limits: 0, csp_reports: 0, webhook_events: 0, used_approvals: 0, jobs: 0 });
 
     const { results } = await env.DB.prepare("SELECT actor, action, detail, ip, hash FROM audit_log ORDER BY id").all<Record<string, string | null>>();
     expect(results.map((r) => [r.actor, r.action])).toEqual([[RETENTION_ACTOR, RETENTION_ACTION], [RETENTION_ACTOR, RETENTION_ACTION]]);
-    expect(JSON.parse(results[0].detail ?? "")).toEqual({ deleted: { sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1 } });
+    expect(JSON.parse(results[0].detail ?? "")).toEqual({ deleted: { sessions: 2, magic_links: 2, subscribers: 1, invites: 2, rate_limits: 2, csp_reports: 1, webhook_events: 1, used_approvals: 1, jobs: 1 } });
     expect(results[1].hash).toBe(second.auditHash);
     expect(JSON.stringify(results)).not.toMatch(/@example\.com|1\.1\.1\.1|2\.2\.2\.2/);
     expect(await verifyAuditChain(env)).toMatchObject({ ok: true });

@@ -6,7 +6,7 @@
 
 [![test](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/test.yml)
 [![codeql](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/codeql.yml)
-![tests](https://img.shields.io/badge/tests-638%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-672%20passing-2ea44f)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simxs05/secure-mvp-playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/simxs05/secure-mvp-playbook)
 [![secrets](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml/badge.svg)](https://github.com/simxs05/secure-mvp-playbook/actions/workflows/secrets.yml)
 ![Supabase](https://img.shields.io/badge/Supabase-RLS%20tested-3ECF8E?logo=supabase&logoColor=white)
@@ -35,10 +35,10 @@ Chapters 01 to 29 cover security, privacy and contracts. Chapters 30 to 37 cover
 
 | | |
 |---|---|
-| 📖 **[37 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, the code and tests that prove it, common mistakes, a checklist |
+| 📖 **[37 chapters](#contents)** | Each one: what goes wrong, the decisions and trade-offs, code, common mistakes, a checklist. Code that links to a file in `examples/` or `tools/` is tested in CI; other snippets are illustrative, so test them in your project |
 | 🎯 **[Threat model](docs/threat-model.md)** | STRIDE table mapping every threat to a chapter and a file |
 | ✅ **[Launch checklist](checklists/launch-checklist.md)** | Copy into your launch issue, tick every box |
-| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys and upload checks. redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 175 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block that fails closed and checks resolved addresses) |
+| 🧩 **[A working Worker](examples/worker)** | Signup with double opt-in and suppression, scanner-safe magic links, CSRF, atomic webhooks and cost caps, plus crypto-shredding, a hash-chained audit log, honeytokens, Global Privacy Control, CSP reports, team invites, API keys, upload checks, background jobs with leases and fencing, provider calls, a shared cache, subscription access, redacting logs, alerts with a cooldown, `/healthz` and a restore drill. 209 tests in the real Workers runtime with D1, plus tenant-scoped AI retrieval and a tool-call gate (allowlist, approvals, SSRF block that fails closed and checks resolved addresses) |
 | 🐘 **[Supabase example](examples/supabase)** | Multi-tenant RLS (enabled + forced), definer functions with pinned `search_path`, `security_invoker` views, DB-level rate limit (owner-only generic function, validated arguments, argument-free wrappers), audit trail. 51 pgTAP tests against real Supabase Postgres in CI, including a data-driven grants audit |
 | 🔍 **[Privacy audit](examples/privacy-audit)** | Lists the cookies, storage and third-party hosts your site really uses, on one page, a list, a same-origin crawl or behind sign-in (`--login`, `--storage-state`), so the privacy policy matches reality; `--inventory` fails on any host not in [`security/data-inventory.json`](security/data-inventory.json), on any page |
 | 🍪 **[Cookie consent](examples/consent)** | Only if you need non-essential cookies: no tags before opt-in, "Reject all" as prominent as "Accept all", unticked categories, versioned consent record, always-visible withdrawal, Global Privacy Control as reject. Dependency free, 9 Playwright tests |
@@ -53,13 +53,13 @@ Every pull request runs:
 
 | Job | What it proves |
 |---|---|
-| `test / examples` | Worker typecheck + 175 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
+| `test / examples` | Worker typecheck + 209 tests (incl. property-based fuzzing) in the Workers runtime with D1 |
 | `test / supabase` | 51 pgTAP assertions: tenant isolation, RLS forced, grants audit, function privileges, rate-limit abuse |
 | `test / vercel` | 23 unit tests, `next build`, the client-bundle secret scan on the real bundle, then 7 browser tests (hydration under the strict CSP, nonces, injected scripts, redirects) |
 | `test / privacy-audit` | Cookies, storage and third-party hosts from a real browser, across a crawl and after sign-in; fails on a host missing from the data inventory (12 tests) |
 | `test / consent` | The cookie-consent example in a real browser: nothing loads or sets cookies before consent or after Reject, Accept loads the tag, withdrawal removes it, GPC rejects, Reject and Accept equal and visible at 375px, and parent-domain cookies are cleared too (9 tests) |
-| `security-gates` | [Security gates](docs/24-security-gates.md): 41 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); a semantic layer follows values through variables (TypeScript AST when available); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran, pgTAP included (162 tests for the gate scripts, the docs check and the CLI main-guards; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off, `security definer` functions granted to clients, public tables without RLS) |
-| `mutation` | 160 targeted security mutants: 94 of the Worker, 33 of the Supabase migrations, 33 of the Vercel example (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers, body caps, API-key roles, AI retrieval and tool calls, single-use approvals); every one must make the suite fail |
+| `security-gates` | [Security gates](docs/24-security-gates.md): 43 [invariants](security/invariants.json) must each name tests that exist; a diff guard fails a PR that adds known dangerous patterns (RLS off, grants to `anon`, `'unsafe-inline'` in `script-src`, `NEXT_PUBLIC_` secrets, skipped tests, removed signature checks...); a semantic layer follows values through variables (TypeScript AST when available); an evidence report marks every invariant pass, fail or unknown from the tests that actually ran, pgTAP included (162 tests for the gate scripts, the docs check and the CLI main-guards; new rules for open RLS policies, definer functions without `search_path`, service-role keys in client files, `Math.random` tokens, weak `jwt.verify`, TLS verification off, `security definer` functions granted to clients, public tables without RLS) |
+| `mutation` | 172 targeted security mutants: 106 of the Worker, 33 of the Supabase migrations, 33 of the Vercel example (CSRF, sessions, webhooks, tenant filters, rate limits, redaction, headers, body caps, API-key roles, AI retrieval and tool calls, single-use approvals); every one must make the suite fail |
 | `agent-safety` | [Existing-app audit](tools/audit) on 3 fixture apps, and an [adversarial agent suite](tests/adversarial): bad-agent diffs and hook payloads run against the real gates, with known gaps listed honestly and explained in the [accepted risks register](docs/accepted-risks.md) |
 | `supply-chain` / `sbom` / `hygiene` | Lockfile integrity and install-script policy, fresh, lookalike and newly registered package check on PRs, CycloneDX SBOMs, signed attestations on releases, a monthly hygiene issue |
 | `privacy` / `platform-check` | Data inventory drift check against the migrations; dashboard settings and deployed-app probes (live checks only when tokens are configured) |
@@ -156,6 +156,7 @@ flowchart LR
 
 ## How to use it
 
+- **Day 0, in this order:** check that people want it ([35](docs/35-from-idea-to-paying-users.md)), pick the stack ([02](docs/02-scope-and-stack.md)), turn on 2FA ([03](docs/03-accounts-and-2fa.md)), set a hard spending limit ([32](docs/32-reliability-and-spending-limits.md)), copy the example for your stack, then build one feature. Leave scaling until its signal appears.
 - **Starting a product?** Read chapters 01 to 03, then keep the [launch checklist](checklists/launch-checklist.md) open while you build.
 - **Already live?** Go straight to the checklist; every unticked box is a ticket.
 - **Growing?** Use the [scaling ladder](docs/31-scaling-and-load-testing.md#7-the-ladder) to see what to add next, and [chapter 32](docs/32-reliability-and-spending-limits.md) to cap the bill first.

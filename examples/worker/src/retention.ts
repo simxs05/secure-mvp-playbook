@@ -13,6 +13,7 @@
  *   webhook_events  ids older than WEBHOOK_EVENT_MAX_AGE_MS: far past any provider's retry schedule, and a
  *                 replayed delivery that old already fails the signature timestamp check
  *   used_approvals  single-use AI approval ids whose token has expired (a replay then fails on expiry)
+ *   jobs          finished or failed more than JOB_RETENTION_MS ago (input and result can hold personal data)
  *
  * Every run appends one entry to the hash-chained audit log with the number of rows deleted per table
  * (counts only, never what was deleted). That entry is the proof that retention ran: see
@@ -21,6 +22,7 @@
  */
 import { appendAudit } from "./audit-log";
 import type { Env } from "./env";
+import { JOB_RETENTION_MS } from "./jobs";
 import { purgeRateLimits } from "./rate-limit";
 import { ABSOLUTE_MS, IDLE_MS } from "./session";
 
@@ -44,6 +46,7 @@ export interface RetentionResult {
   csp_reports: number;
   webhook_events: number;
   used_approvals: number;
+  jobs: number;
 }
 
 export async function runRetention(env: Env, now = Date.now()): Promise<{ deleted: RetentionResult; auditHash: string }> {
@@ -63,6 +66,7 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ delete
     csp_reports: await changes("DELETE FROM csp_reports WHERE at < ?1", now - CSP_REPORT_MAX_AGE_MS),
     webhook_events: await changes("DELETE FROM webhook_events WHERE received_at < ?1", now - WEBHOOK_EVENT_MAX_AGE_MS),
     used_approvals: await changes("DELETE FROM used_approvals WHERE expires_at < ?1", now),
+    jobs: await changes("DELETE FROM jobs WHERE status IN ('done', 'failed') AND updated_at < ?1", now - JOB_RETENTION_MS),
   };
   // The proof: one tamper-evident entry per run, counts only.
   const auditHash = await appendAudit(env, { actor: RETENTION_ACTOR, action: RETENTION_ACTION, detail: { deleted } });

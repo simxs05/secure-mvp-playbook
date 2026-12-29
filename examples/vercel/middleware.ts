@@ -7,7 +7,8 @@ export function middleware(req: NextRequest) {
   const { pathname, origin } = req.nextUrl;
   const decision = classify(pathname);
 
-  // Session check here is a first gate only; route handlers check the user AGAIN before touching data.
+  // This only checks that a cookie is PRESENT, not that it is valid: any made-up value passes. Every route
+  // handler must look up the session (by the hash of its token) and check the user before touching data.
   if (decision === "needs-session" && !req.cookies.get("__Host-session")) {
     return unauthenticatedResponse(pathname, origin);
   }

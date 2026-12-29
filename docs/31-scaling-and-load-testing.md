@@ -131,78 +131,55 @@ Your server calls it with the service role, after checking the session and membe
 - **Dead-letter queue (DLQ):** where a message goes after its last attempt. Without one, Cloudflare [deletes it permanently](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/). pgmq has no automatic one: after 5 attempts, mark the job `failed` and archive the message. Alert when a DLQ is not empty.
 - **The worker must authorise.** It often runs with full database rights, outside RLS. Send only a job ID, load the tenant from your own row, scope every query by it, and check membership again: the user may have been removed since the click.
 
-A Cloudflare consumer with D1, where `jobs` also has `lease_until` and `result`, and `doWork` is yours:
+The full version for Cloudflare Queues and D1 is [`jobs.ts`](../examples/worker/src/jobs.ts), with its [tests](../examples/worker/test/jobs.test.ts) and [table](../examples/worker/migrations/0007_operations.sql). The two statements that matter:
+
+```sql
+-- Claim: one worker wins. ?1 is a new random token for this run.
+UPDATE jobs SET status = 'running', claim = ?1, lease_until = ?2
+ WHERE id = ?3 AND (status = 'queued' OR (status = 'running' AND lease_until < ?4))
+RETURNING *;
+
+-- Finish, fail or give back: only if the job is still ours.
+UPDATE jobs SET status = ?1, result = ?2, claim = NULL, lease_until = 0
+ WHERE id = ?3 AND status = 'running' AND claim = ?4;
+```
+
+- **Lease longer than the longest run.** Cloudflare stops a consumer after [15 minutes](https://developers.cloudflare.com/queues/platform/limits/), so the lease is 16. With a shorter one, a second worker starts while the first is still busy, and the work runs twice.
+- **Fencing token.** If the second statement changes zero rows, another worker owns the job now. Stop there: don't write a result, don't put the job back.
+- **Wait for the lease.** A message for a job that is still held is retried after the lease ends. Otherwise the retries run out first.
+- **Sweep.** D1 and the queue can't commit together. A cron calls `resendStuckJobs()`, which queues again any job that has not moved for an hour.
+
+Wiring it up (illustrative; `doWork` is yours):
 
 ```ts
-type Job = { id: string; org_id: string; created_by: string; kind: string; input: string };
+import { consumeJobs, deadLetterJob, type JobMessage } from "./jobs";
 
 export default {
   async queue(batch, env) {
-    for (const msg of batch.messages) {
-      try {
-        await runJob(env, msg.body.jobId);
+    if (batch.queue === "jobs-dlq") {
+      for (const msg of batch.messages) {
+        await deadLetterJob(env.DB, msg.body.jobId); // then alert yourself
         msg.ack();
-      } catch (err) {
-        console.error("job failed", msg.body.jobId, msg.attempts, String(err));
-        const ceiling = Math.min(900, 10 * 2 ** (msg.attempts - 1)); // 10s, 20s, 40s... max 15 min
-        const held = err instanceof JobHeld ? err.seconds : 0; // wait for the lease, or the retries run out first
-        msg.retry({ delaySeconds: held + Math.ceil(Math.random() * ceiling) }); // full jitter
       }
+      return;
     }
+    await consumeJobs(batch, env.DB, (job, opts) => doWork(env, job, opts));
   },
-} satisfies ExportedHandler<Env, { jobId: string }>;
-
-class JobHeld extends Error {
-  constructor(readonly seconds: number) { super("held by another worker"); }
-}
-
-async function runJob(env: Env, jobId: string) {
-  const now = Date.now();
-  // Claim: one worker wins; a crashed worker's lease expires after 10 minutes.
-  const job = await env.DB.prepare(
-    `UPDATE jobs SET status = 'running', lease_until = ?1
-      WHERE id = ?2
-        AND (status = 'queued' OR (status = 'running' AND lease_until < ?3))
-      RETURNING id, org_id, created_by, kind, input`,
-  ).bind(now + 600_000, jobId, now).first<Job>();
-
-  if (!job) {
-    const row = await env.DB.prepare("SELECT status, lease_until FROM jobs WHERE id = ?1")
-      .bind(jobId).first<{ status: string; lease_until: number }>();
-    if (row?.status === "running") throw new JobHeld(Math.max(0, Math.ceil((row.lease_until - now) / 1000)));
-    return; // done, failed or deleted: nothing to do
-  }
-
-  try {
-    // Check again NOW: the user may have left the organisation since the click.
-    const member = await env.DB.prepare(
-      "SELECT 1 FROM memberships WHERE org_id = ?1 AND user_id = ?2",
-    ).bind(job.org_id, job.created_by).first();
-    if (!member) return await finish(env, job.id, "failed", "not_allowed");
-
-    const result = await doWork(env, job, { idempotencyKey: job.id });
-    await finish(env, job.id, "done", result);
-  } catch (err) {
-    await env.DB.prepare("UPDATE jobs SET status = 'queued', lease_until = 0 WHERE id = ?1")
-      .bind(job.id).run();
-    throw err;
-  }
-}
-async function finish(env: Env, id: string, status: "done" | "failed", result: string) {
-  await env.DB.prepare("UPDATE jobs SET status = ?1, result = ?2 WHERE id = ?3")
-    .bind(status, result, id).run();
-}
+} satisfies ExportedHandler<Env, JobMessage>;
 ```
 
 ```jsonc
 // wrangler.jsonc
 "queues": {
   "producers": [{ "queue": "jobs", "binding": "JOBS" }],
-  "consumers": [{ "queue": "jobs", "max_batch_size": 5, "max_retries": 5, "dead_letter_queue": "jobs-dlq" }]
+  "consumers": [
+    { "queue": "jobs", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "jobs-dlq" },
+    { "queue": "jobs-dlq" }
+  ]
 }
 ```
 
-The lease must outlast the slowest job. A claim narrows duplicates but can't undo an external call that succeeded just before a crash. The provider's idempotency key covers that gap. Add a consumer for `jobs-dlq` that marks the row `failed`.
+The 15 minutes cover the whole batch, so keep `max_batch_size` at 1 for slow jobs. One gap remains: an external call that succeeded just before a crash. No database can undo that. The provider's idempotency key covers it. Calls to providers inside a job follow the same rules as everywhere else: [timeout, few retries, a deadline](32-reliability-and-spending-limits.md#every-outbound-call-timeout-few-retries-a-deadline).
 
 ### Fairness and what the user sees
 
@@ -230,7 +207,7 @@ Also cap total concurrency to what the provider and database can take. In the UI
 
 ### Prepare
 
-- **Staging only**, with realistic row counts and made-up data.
+- **Staging only**, with realistic row counts and made-up data. Generate it from a seed script ([Supabase](https://supabase.com/docs/guides/local-development/seeding-your-database) runs `supabase/seed.sql`). Don't copy production and "anonymise" it: free text, file names and rare combinations still identify people. Use `example.com` addresses, so a stray email reaches nobody.
 - **Mock whatever costs money or reaches people:** AI, email, SMS, payments. Make the mock slow (2 to 20 s) and let it return some 429s.
 - **Create test sessions beforehand.** Supabase limits sign-ins and token refreshes to [150 per 5 minutes per IP](https://supabase.com/docs/guides/auth/rate-limits) by default, so logging in during the test measures the limiter.
 - Set spending limits and estimate the bill. The script below makes about one request per user every 10 seconds: 1,000 users for 5 minutes is roughly 30,000 requests.
@@ -404,11 +381,11 @@ You can skip stages, but adding servers (5) in front of a full database (4) only
 - [ ] Peak RPS and in-flight work estimated from your own numbers
 - [ ] Slow and external work runs in a queue; the request returns a job ID
 - [ ] Jobs idempotent: unique key in the database, job ID sent to the provider
-- [ ] Visibility timeout or lease longer than the slowest job
+- [ ] Visibility timeout or lease longer than the slowest job; a worker that lost its lease can't write
 - [ ] Backoff with jitter, a retry limit, a dead-letter path with an alert
 - [ ] Worker loads the tenant from the database and checks membership again
 - [ ] Jobs capped per tenant; status and retry visible to the user
-- [ ] Load test at 10, 100 and 1,000 users on staging, with paid APIs mocked and provider rules followed
+- [ ] Load test at 10, 100 and 1,000 users on staging, with paid APIs mocked and provider rules followed (on Vercel Hobby or Pro: `next start` in a container elsewhere)
 - [ ] No sessions, files or counters in process memory or on local disk
 - [ ] Maximum instances × pool size below the database's connection limit
 - [ ] Off switches for expensive features, tried before launch

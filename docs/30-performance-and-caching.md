@@ -219,42 +219,34 @@ Before you enable Workers Cache, know [what is not in its key](https://developer
 
 Upstash has a [free tier](https://upstash.com/pricing/redis) of 250 MB and 500,000 commands a month, then $0.20 per 100,000 commands with a monthly budget cap you can set. At its size limit it [rejects writes unless you enable eviction](https://upstash.com/docs/redis/features/eviction).
 
-A **stampede** is a popular key expiring while hundreds of requests all rebuild it. Use a lock so one request rebuilds, and spread TTLs randomly:
+A **stampede** is a popular key expiring while hundreds of requests all rebuild it. [`shared-cache.ts`](../examples/worker/src/shared-cache.ts) handles it ([tests](../examples/worker/test/operations.test.ts)):
+
+- One request takes a lock and rebuilds. The lock holds a random token, so a slow request can't delete a lock that now belongs to someone else.
+- The others get the old value for a while. With no old value they wait, then get `CacheBusy`: answer `503` with `Retry-After`. They never all run the query themselves.
+- TTLs are spread by 10% either way, so keys don't expire together.
+
+The helper works with any store. This is the adapter for Upstash (illustrative, not run in this repo's tests):
 
 ```ts
 import { Redis } from '@upstash/redis'
+import type { CacheStore } from './shared-cache'
 const redis = Redis.fromEnv()
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-type Entry<T> = { tenant: string; value: T }
 
-export async function cached<T>(
-  tenant: string, name: string, ttlSeconds: number, load: () => Promise<T>,
-): Promise<T> {
-  if (!tenant) throw new Error('cache: tenant is required')
-  const key = `v1:${tenant}:${name}`
-  const read = async () => {
-    const hit = await redis.get<Entry<T>>(key)
-    return hit && hit.tenant === tenant ? hit : null
-  }
-  try {
-    const hit = await read()
-    if (hit) return hit.value
-    const won = await redis.set(`${key}:lock`, 1, { nx: true, px: 5000 })
-    for (let i = 0; !won && i < 10; i++) {
-      await sleep(100)
-      const filled = await read()
-      if (filled) return filled.value
-    }
-  } catch (e) {
-    console.error('cache read failed', e) // a dead cache must not take the app down
-  }
-  const value = await load()
-  const ex = Math.max(1, Math.round(ttlSeconds * (0.9 + Math.random() * 0.2)))
-  await redis.set(key, { tenant, value }, { ex })
-    .catch((e) => console.error('cache write failed', e))
-  return value
+export const store: CacheStore = {
+  get: (key) => redis.get(key),
+  set: (key, value, ttlMs) => redis.set(key, value, { px: ttlMs }),
+  lock: async (key, token, ttlMs) =>
+    (await redis.set(key, token, { nx: true, px: ttlMs })) === 'OK',
+  unlock: (key, token) => redis.eval( // compare and delete in one step
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0",
+    [key], [token]),
 }
+
+const stats = await cached(store, tenant, 'stats',
+  { ttlMs: 60_000, staleMs: 300_000, maxLoadMs: 10_000 }, () => loadStats(tenant))
 ```
+
+**This lock saves work; it doesn't guarantee a single run.** If a load takes longer than `maxLoadMs`, the lock expires and a second request may start. Set the database statement timeout below it. Never use this lock to protect a payment or a write: use a database constraint for that.
 
 `tenant` comes from the verified session. If results differ by role or user, put that in `name`. Values must survive JSON. If Redis is down every request hits the database, so load-test that. [Probabilistic early refresh](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf) is a lock-free alternative.
 

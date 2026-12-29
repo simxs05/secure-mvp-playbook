@@ -53,35 +53,23 @@ Defaults are not made for web requests. OpenAI's Node SDK waits [10 minutes and 
 - **Retry only what is safe to repeat.** For Stripe, send an [idempotency key](https://docs.stripe.com/api/idempotent_requests) and reuse it on every retry. API v1 replays the first saved result, even a `500`, and may drop keys after 24 hours.
 - **Do not retry a spending limit.** Anthropic's tier cap is a `429` with [no `retry-after` header](https://platform.claude.com/docs/en/api/rate-limits#reaching-your-spend-cap); a limit you set yourself returns `400`. OpenAI uses `429` with codes such as [`project_spend_limit_exceeded`](https://developers.openai.com/api/docs/guides/spend-limits). Check the code, then alert.
 
+The tested version is [`provider-call.ts`](../examples/worker/src/provider-call.ts) ([tests](../examples/worker/test/operations.test.ts)). Two details most wrappers get wrong:
+
+- **`Retry-After` has two formats:** seconds, or [an HTTP date](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3). Reading a date as a number gives `NaN`, and the wait becomes almost zero.
+- **A `429` can mean "no money left".** The wrapper reads the error code and returns at once for Anthropic's `error.details.error_code` of `enforced_spend_limit_reached`, and for OpenAI's `organization_`, `project_` and `api_key_spend_limit_exceeded` and `insufficient_quota`.
+
 ```ts
-type Opts = { timeoutMs: number; deadlineMs: number; tries: number; idempotent: boolean };
-const RETRY = new Set([408, 429, 500, 502, 503, 504, 529]);
+import { callProvider, isSpendLimit } from "./provider-call";
 
-export async function callProvider(url: string, init: RequestInit, o: Opts): Promise<Response> {
-  const stopAt = Date.now() + o.deadlineMs;
-  for (let attempt = 1; ; attempt++) {
-    const left = stopAt - Date.now();
-    if (left <= 0) throw new Error("provider deadline exceeded");
-    let res: Response | undefined, failure: unknown;
-    try {
-      res = await fetch(url, { ...init, signal: AbortSignal.timeout(Math.min(o.timeoutMs, left)) });
-      if (!RETRY.has(res.status)) return res;
-    } catch (err) { failure = err; }
-
-    const cap = Math.min(8_000, 250 * 2 ** attempt);
-    const hinted = Number(res?.headers.get("retry-after")) * 1000 || 0;
-    const wait = hinted + Math.random() * cap; // jitter on top of the server's hint
-    if (!o.idempotent || attempt >= o.tries || Date.now() + wait >= stopAt) {
-      if (res) return res; // the caller handles the status
-      throw failure;
-    }
-    await res?.body?.cancel();
-    await new Promise((r) => setTimeout(r, wait));
-  }
+const res = await callProvider(url, init, { timeoutMs: 45_000, deadlineMs: 90_000, tries: 3, idempotent: true });
+if (await isSpendLimit(res)) {
+  // alert yourself, switch the feature off, tell the user it is paused
 }
 ```
 
 A timed-out AI call can still be billed: Anthropic charges for a request that was [on track to succeed](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage) when the client gave up. Reserve budget for every attempt, not once per task.
+
+**Reserve the worst case, then give back.** The daily cap in [`cost-cap.ts`](../examples/worker/src/cost-cap.ts) can only stop a call *before* it runs. Estimate high: all input tokens plus the full `max_tokens`, at list price. Afterwards `reconcileSpendOrAlert()` records the real cost. It records it even above the cap, because that money is gone, and alerts you that the estimate was too low. Hiding it would let more calls through.
 
 ### When a provider is down
 
@@ -189,7 +177,7 @@ Google's June 2025 report says the faulty code [was not behind a flag](https://s
 
 | Point | Fix |
 |---|---|
-| You | A sealed recovery note, and one trusted person who can post a status update and pause sending |
+| You | A sealed recovery note, and one trusted person who can post a status update and pause sending. Write the first status message now, with blanks, so they only fill it in |
 | Your email account | It resets every other password. Two hardware keys, tested recovery ([28](28-team-secrets-and-access.md)) |
 | Domain | Registry lock or transfer lock, auto-renew, a second contact address |
 | One payment card | A backup card on hosting, database and domain |
@@ -265,6 +253,8 @@ Stop the source first: kill switch, revoke the key, pause the project. Save logs
 
 - [ ] One SLO for the key journeys, and a rule for when the budget is spent
 - [ ] Every outbound call has a timeout, a retry limit in one layer, jitter and a deadline
+- [ ] `Retry-After` read in both formats; spending-limit errors alert instead of retrying
+- [ ] AI budget reserves the worst case; an alert fires when real cost passes the cap
 - [ ] A written fallback for AI, email, payments, bot check and database
 - [ ] External checks on `/healthz` and one real page; heartbeats for cron jobs
 - [ ] Error tracking checked for personal data; status page on another provider

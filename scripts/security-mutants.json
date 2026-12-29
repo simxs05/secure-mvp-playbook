@@ -659,6 +659,90 @@
       "search": "    case \"GET /healthz\": {",
       "replace": "    case \"GET /api/admin/debug\":\n      return json({ ok: true });\n    case \"GET /healthz\": {",
       "why": "A new endpoint without an access decision would ship unnoticed."
+    },
+    {
+      "id": "job-no-fence",
+      "file": "src/jobs.ts",
+      "search": " AND status = 'running' AND claim = ?5",
+      "replace": " AND ?5 IS NOT NULL",
+      "why": "A worker that lost its lease could overwrite the new owner's result."
+    },
+    {
+      "id": "job-short-lease",
+      "file": "src/jobs.ts",
+      "search": "MAX_CONSUMER_MS + 60_000",
+      "replace": "10 * 60_000",
+      "why": "A second worker would start while the first is still running."
+    },
+    {
+      "id": "job-no-recheck",
+      "file": "src/jobs.ts",
+      "search": "if (!member) return",
+      "replace": "if (false) return",
+      "why": "A job would run for a user who was removed from the tenant."
+    },
+    {
+      "id": "job-enqueue-any-tenant",
+      "file": "src/jobs.ts",
+      "search": "WHERE EXISTS (SELECT 1 FROM memberships WHERE tenant_id = ?2 AND user_id = ?3)",
+      "replace": "WHERE 1 = 1",
+      "why": "A user could start jobs in a tenant they do not belong to."
+    },
+    {
+      "id": "job-no-tenant-cap",
+      "file": "src/jobs.ts",
+      "search": "AND status IN ('queued', 'running')) < ?8",
+      "replace": "AND status IN ('queued', 'running')) < ?8 + 1000000",
+      "why": "One tenant could fill the queue for everyone."
+    },
+    {
+      "id": "job-dlq-steals",
+      "file": "src/jobs.ts",
+      "search": "WHERE id = ?2 AND (status = 'queued' OR (status = 'running' AND lease_until < ?1))",
+      "replace": "WHERE id = ?2",
+      "why": "The dead-letter step could fail a finished or running job."
+    },
+    {
+      "id": "provider-retry-spend-limit",
+      "file": "src/provider-call.ts",
+      "search": "|| (await isSpendLimit(res))",
+      "replace": "|| false",
+      "why": "Every call would be repeated against an exhausted budget."
+    },
+    {
+      "id": "cache-key-collision",
+      "file": "src/shared-cache.ts",
+      "search": "`v1:${encodeURIComponent(tenant)}:${encodeURIComponent(name)}`",
+      "replace": "`v1:${tenant}:${name}`",
+      "why": "Two tenants could map to the same cache key."
+    },
+    {
+      "id": "store-notification-unbounded",
+      "file": "src/store-notification.ts",
+      "search": "await readLimitedText(req, MAX_NOTIFICATION_BYTES)",
+      "replace": "(await req.text()) as string | null",
+      "why": "Anyone could make the Worker read a body of any size."
+    },
+    {
+      "id": "billing-stale-write",
+      "file": "src/billing.ts",
+      "search": "WHERE subscriptions.fetched_at < excluded.fetched_at",
+      "replace": "WHERE 1 = 1",
+      "why": "A slow old answer could give a cancelled customer access again."
+    },
+    {
+      "id": "billing-ignore-hold",
+      "file": "src/billing.ts",
+      "search": "released_at IS NULL) THEN 'blocked'",
+      "replace": "released_at IS NULL) THEN 'full'",
+      "why": "A disputed or refunded account would keep paid access."
+    },
+    {
+      "id": "cost-cap-hide-overspend",
+      "file": "src/cost-cap.ts",
+      "search": "  await reconcileSpend(env.DB, deltaUsd, label, day);\n",
+      "replace": "  if (deltaUsd <= 0) await reconcileSpend(env.DB, deltaUsd, label, day);\n",
+      "why": "Spend above the estimate would be invisible and more calls would pass."
     }
   ]
 }

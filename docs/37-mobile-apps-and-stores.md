@@ -110,6 +110,7 @@ Keep one entitlements table for web and store purchases ([chapter 33](33-billing
 
 ```ts
 import { Environment, SignedDataVerifier } from "@apple/app-store-server-library";
+import { appleNotification } from "./store-notification";
 
 const verifier = new SignedDataVerifier(
   appleRootCerts,          // Buffer[] from apple.com/certificateauthority
@@ -119,24 +120,18 @@ const verifier = new SignedDataVerifier(
   1234567890,              // numeric App Store ID, required in production
 );
 
-export async function appleNotification(req: Request): Promise<Response> {
-  let note, tx;
-  try {
-    const { signedPayload } = await req.json();
-    note = await verifier.verifyAndDecodeNotification(signedPayload);
-    const signedTx = note.data?.signedTransactionInfo;
-    tx = signedTx ? await verifier.verifyAndDecodeTransaction(signedTx) : null;
-  } catch {
-    return new Response("invalid", { status: 400 }); // Apple retries on 4xx and 5xx
-  }
+// In your route:
+return appleNotification(req, {
+  verifier,
   // One transaction: insert notificationUUID (unique) and queue the sync job.
   // The job asks the App Store Server API for the current state and stores that.
-  await saveOnceAndQueue(note.notificationUUID, tx?.originalTransactionId);
-  return new Response(null, { status: 200 });
-}
+  saveOnceAndQueue: (uuid, originalTransactionId) => saveToDb(uuid, originalTransactionId),
+});
 ```
 
-This is [Apple's own library](https://github.com/apple/app-store-server-library-node). It is written for Node, so test it on Workers before you rely on it there. See also [webhooks](08-webhooks.md).
+[`store-notification.ts`](../examples/worker/src/store-notification.ts) is the handler, with [tests](../examples/worker/test/operations.test.ts). Anyone can post to this address, so it stops reading at 256 KB (our limit, not Apple's) and answers `413` **before** it parses anything. Then it checks the types and the signature, and only then stores. The tests use a stand-in for the verifier, not real Apple payloads.
+
+The verifier is [Apple's own library](https://github.com/apple/app-store-server-library-node). It is written for Node, so test it on Workers before you rely on it there. See also [webhooks](08-webhooks.md).
 
 ### 7. Build deadlines
 
@@ -223,6 +218,7 @@ So use it for bug fixes, copy and small changes. Send new features, new data col
 - [ ] Release bundle searched for secrets; tokens in Keychain/Keystore
 - [ ] Logout revokes the session and the push token
 - [ ] Purchases verified on the server; renewal, refund and expiry tested
+- [ ] Store notification endpoint limits the body size before parsing
 - [ ] Forced-upgrade screen tested; crash reports arrive without personal data
 
 **At submission**
