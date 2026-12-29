@@ -2,7 +2,7 @@
 
 ## What goes wrong
 
-- The MVP grows a server, a queue, a cache and three SaaS tools before it has ten users. Each one is a new place to misconfigure.
+- The MVP grows a server, a queue, a cache and three SaaS tools before anything needs them. Each one is a new place to misconfigure. They all have their moment: [chapter 31](31-scaling-and-load-testing.md#7-the-ladder) lists the signal for each.
 - A free tier quietly hits a limit in production (CPU time, writes per day) and the app fails at the worst moment.
 - An AI or enrichment feature loops on a bug overnight and spends hundreds of dollars before anyone notices.
 - A developer runs the app locally against real providers and emails real customers from a test.

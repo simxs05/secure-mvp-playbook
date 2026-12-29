@@ -34,7 +34,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 ## 4. Cron jobs
 
 - Vercel Cron calls your route with `Authorization: Bearer $CRON_SECRET`. **Fail closed:** if `CRON_SECRET` is unset or short, reject everything. An unset variable must never mean "open". Compare in constant time. **Fail loudly too:** a missing or too-short secret is a deploy mistake, so answer `500` with the reason and log it (`cronAuthResponse()` in [`lib/cron-auth.ts`](../examples/vercel/lib/cron-auth.ts)); a silent `401` looks exactly like "cron runs and rejects strangers" while no job has run for weeks.
-- Mark cron and private routes `dynamic = "force-dynamic"` and `Cache-Control: no-store`.
+- Mark cron and private routes `dynamic = "force-dynamic"` and `Cache-Control: no-store`. With `cacheComponents: true`, Next.js tells you to [remove the `dynamic` line](https://nextjs.org/docs/app/guides/migrating-to-cache-components). A `GET` handler that reads the request (as an auth check does) or the database still runs per request, but one that reads neither [can be prerendered](https://nextjs.org/docs/app/getting-started/route-handlers). Keep `no-store`.
 - Make jobs **idempotent** and short (`maxDuration`).
 - **Know when not to use Vercel Cron.** Move a job to a queue or a CI runner (e.g. GitHub Actions, up to 6 hours) when it runs for minutes and hits the function limit, needs repo files that aren't in the serverless bundle, or depends on TypeScript features the function bundler handles differently from your local build. Write jobs as plain importable functions (no `process.exit`, no argv) so any host can run them.
 - Delete the secret when you delete the route; stale secrets are inventory you forget to rotate.
@@ -54,7 +54,7 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 ## 6. Previews and deployment protection
 
-- Turn on **Deployment Protection** for preview deployments (Vercel Authentication at minimum), so `*.vercel.app` preview URLs with real features aren't public.
+- Turn on **Deployment Protection** for preview deployments (Vercel Authentication at minimum), so `*.vercel.app` preview URLs with real features aren't public. Vercel adds `noindex` to previews, but [not on a custom domain assigned to a branch](https://vercel.com/docs/deployments/environments), so protect `staging.` too.
 - Previews use preview-scoped env: separate database, test payment keys, mock email.
 - Use **custom domains everywhere**. Hard-coded `*.vercel.app` links and auth redirect URIs tied to the platform domain break the day you change anything, and they leak internal URLs.
 - Add every real origin (preview pattern, production, with and without trailing slash where relevant) to your auth provider's redirect allow-list, and check the site URL for typos.
@@ -63,11 +63,12 @@ Set security headers once, for every route, in `next.config.ts` (or `vercel.json
 
 - **Pin functions next to your database** (`"regions": ["fra1"]` for an EU database). Each query from a US function to an EU database adds latency, and keeping processing in the EU simplifies the data-residency story.
 - Set `maxDuration` per route instead of one generous global value.
+- Turn on **Spend Management** and its option to pause production. A budget on its own only sends alerts ([chapter 32](32-reliability-and-spending-limits.md)).
 - Prefer the Node runtime unless you have a concrete reason for Edge (smaller APIs, different crypto and library support).
 
 ## 8. Bot protection and the firewall
 
-Vercel's automatic bot mitigation can challenge **legitimate** clients. After a load test, every request from that machine (API calls and an MCP client included) was challenged for minutes, and headless browsers stayed blocked. Watch for `403` with `x-vercel-mitigated: challenge`, and add firewall bypass rules for machine endpoints (API, webhooks, MCP), which have their own auth. Use the firewall's rate-limit rules for login and signup endpoints.
+Vercel's automatic bot mitigation can challenge **legitimate** clients. Load tests need [Enterprise and prior authorisation](https://vercel.com/docs/production-checklist#load-testing); [chapter 31](31-scaling-and-load-testing.md#4-load-testing) has the alternative. After a load test, every request from that machine (API calls and an MCP client included) was challenged for minutes, and headless browsers stayed blocked. Watch for `403` with `x-vercel-mitigated: challenge`, and add firewall bypass rules for machine endpoints (API, webhooks, MCP), which have their own auth. Use the firewall's rate-limit rules for login and signup endpoints.
 
 ## 9. Releases and rollback
 

@@ -40,7 +40,7 @@ Templates: [`msa-template.md`](../templates/msa-template.md), [`sow-template.md`
 1. **Who owns the accounts.** The client owns production accounts from day one and invites you ([chapter 28](28-team-secrets-and-access.md#agency-or-freelancer-building-for-clients)). Write it into the MSA. It decides who is the controller of what, who pays the vendor bills, who can cut you off, and how handover works.
 2. **Controller or processor.** If you process personal data on the client's instructions, you are their processor and need a DPA. If you decide why and how data is processed (your own SaaS analytics, your own marketing), you are a controller for that part. GDPR Art. 28(10) says a processor that starts deciding purposes and means becomes a controller for that processing.
 3. **What "done" means.** A written acceptance test with a fixed review period ends most arguments and most chargebacks before they start ([SOW](legal/sow-and-change-requests.md)).
-4. **How much you can lose.** A liability cap tied to fees, with the carve-outs the law requires, is the single most important protection in a small services contract ([MSA](legal/msa.md#limitation-of-liability)).
+4. **How much you can lose.** A liability cap tied to fees, with the carve-outs the law requires, is the single most important protection in a small services contract ([MSA](legal/msa.md#11-limitation-of-liability)).
 5. **Where disputes go.** Choose a governing law and courts you can actually reach. With consumers, their mandatory local protections apply anyway ([chapter 17](17-privacy-policy-and-terms.md)).
 6. **Whether a tool's licence lets you do what you sell.** Some "self-hostable" tools forbid hosting them as a service for others. n8n's Sustainable Use License, for example, allows you to build and maintain workflows for clients but not to host n8n as a service for them; the clean set-up is an instance in the client's own account ([chapter 20](20-automation-platforms.md#the-licence-what-you-may-sell)).
 
@@ -96,4 +96,4 @@ GDPR, Regulation (EU) 2016/679, Arts. 28, 30, 32 to 34, 44 to 46, 82, 83 ([EUR-L
 
 ---
 
-[← Team secrets and access](28-team-secrets-and-access.md) · [Contents](../README.md#contents)
+[← Team secrets and access](28-team-secrets-and-access.md) · [Contents](../README.md#contents) · [Performance and caching →](30-performance-and-caching.md)
